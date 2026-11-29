@@ -95,22 +95,6 @@ cargo build --release -p dlbar-app
 
 Release çalıştırılabilir dosyası `target\release\dlbar-app.exe` altında oluşur. `target` derleme çıktısıdır; Git'e eklenmemelidir. Cargo workspace uygulama odaklı olduğundan `Cargo.lock` sürüm kontrolünde tutulmalıdır.
 
-### GitHub'a yükleme
-
-1. GitHub'da boş bir repository oluşturun (README, `.gitignore` veya lisans dosyalarını GitHub'da ayrıca oluşturmayın; bu klasörde zaten README ve `.gitignore` bulunuyor).
-2. Bu klasörün kökünde PowerShell açıp GitHub repository adresini kendi adresinizle değiştirerek çalıştırın:
-
-```powershell
-git init
-git add .
-git commit -m "Initial project upload"
-git branch -M main
-git remote add origin https://github.com/USERNAME/REPOSITORY.git
-git push -u origin main
-```
-
-`.gitignore`, `target` ve yerel dosyaların eklenmesini engeller. `Cargo.lock` ise uygulama workspace'i için repository'de tutulur.
-
 ### Proje yapısı
 
 ```text
