@@ -179,22 +179,6 @@ cargo build --release -p alt2-app
 
 The release executable is created at `target\release\alt2-app.exe`. Do not commit the generated `target` directory. Keep `Cargo.lock` under version control for this application workspace.
 
-### Publish to GitHub
-
-1. Create an empty GitHub repository. Do not generate another README, `.gitignore`, or license file on GitHub; this folder already contains a README and `.gitignore`.
-2. Open PowerShell in this folder and replace the remote URL with your repository URL:
-
-```powershell
-git init
-git add .
-git commit -m "Initial project upload"
-git branch -M main
-git remote add origin https://github.com/USERNAME/REPOSITORY.git
-git push -u origin main
-```
-
-The `.gitignore` excludes `target` and local files. Keep `Cargo.lock` in the repository.
-
 ### Workspace layout
 
 - `crates/app`: Slint UI, Windows tray/shortcut integration, and desktop application.
