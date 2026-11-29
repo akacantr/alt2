@@ -93,7 +93,7 @@ cargo check --workspace
 cargo build --release -p alt2-app
 ```
 
-Release çalıştırılabilir dosyası `target\release\alt2-app.exe` altında oluşur. `target` derleme çıktısıdır; Git'e eklenmemelidir. Cargo workspace uygulama odaklı olduğundan `Cargo.lock` sürüm kontrolünde tutulmalıdır.
+Release çalıştırılabilir dosyası `target\release\alt2-app.exe` altında oluşur.
 
 ### Proje yapısı
 
@@ -112,10 +112,6 @@ Cargo.lock   Sabitlenmiş bağımlılık sürümleri
 - Torrent, Spotify ve doğrudan dosya indirme akışları henüz tamamlanmamıştır.
 - Oynatma listesi indirme desteği henüz yoktur.
 - CLI, GUI'den ayrı olarak yt-dlp'yi `PATH` üzerinden bulmalıdır.
-
-## Lisans
-
-Bu klasörde henüz bir `LICENSE` dosyası bulunmuyor. Herkese açık yayımlamadan önce tercih edilen lisansı ekleyin; lisans eklenene kadar başkalarının kodu kullanma ve dağıtma hakları açıkça tanımlanmış değildir.
 
 ---
 
@@ -177,7 +173,7 @@ cargo check --workspace
 cargo build --release -p alt2-app
 ```
 
-The release executable is created at `target\release\alt2-app.exe`. Do not commit the generated `target` directory. Keep `Cargo.lock` under version control for this application workspace.
+The release executable is created at `target\release\alt2-app.exe`.
 
 ### Workspace layout
 
@@ -185,8 +181,6 @@ The release executable is created at `target\release\alt2-app.exe`. Do not commi
 - `crates/cli`: interactive command-line prototype.
 - `crates/core`: link classification, yt-dlp wrapper, and quality-option generation.
 
-### Limitations and license
+### Limitations
 
 The app currently targets Windows. Torrent, Spotify, direct-file, and playlist download flows are not implemented yet; those link types may be recognized but are not downloaded. The CLI requires yt-dlp on `PATH`.
-
-There is no `LICENSE` file yet. Add the license you choose before publishing if you want to grant others explicit rights to use, modify, or distribute the project.
