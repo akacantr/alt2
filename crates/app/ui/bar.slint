@@ -1,0 +1,966 @@
+import { ComboBox } from "std-widgets.slint";
+
+export enum BarMode { input, loading, options }
+
+export component BarWindow inherits Window {
+    title: "DLBarWindow";
+    icon: @image-url("icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    preferred-width: 680px;
+    preferred-height: root.bar-height;
+
+    in-out property <BarMode> mode: BarMode.input;
+    in-out property <bool> shown: false;
+    in-out property <bool> compact: false;
+    in-out property <bool> history-mode: false;
+    in-out property <bool> settings-mode: false;
+    in-out property <int> ui-language: 0;
+    in-out property <int> language-preference-index: 0;
+    in-out property <string> link;
+    in-out property <string> status;
+    in-out property <string> download-directory;
+    in-out property <string> settings-status;
+    in-out property <string> advanced-args;
+    in-out property <bool> yt-dlp-installed: false;
+    in-out property <bool> ffmpeg-installed: false;
+    in-out property <bool> engine-operation-in-progress: false;
+    in-out property <string> shortcut-key: "DoubleAlt";
+    in-out property <string> shortcut-label: "Alt (çift basış)";
+    in-out property <string> shortcut-status;
+    in-out property <int> shortcut-modifiers: 0;
+    in-out property <bool> shortcut-recording: false;
+    in-out property <int> preferred-format-index: 0;
+    in-out property <int> default-quality-index: 0;
+    in-out property <int> audio-format-index: 0;
+    in-out property <int> audio-quality-index: 0;
+    in-out property <int> subtitle-mode-index: 0;
+    in-out property <int> embed-metadata-index: 0;
+    in-out property <int> embed-thumbnail-index: 0;
+    in-out property <[string]> options;
+    in-out property <int> selected: 0;
+    in-out property <[string]> download-labels;
+    in-out property <[string]> download-details;
+    in-out property <[image]> download-thumbnails;
+    in-out property <[float]> download-progresses;
+    in-out property <[bool]> download-active;
+    in-out property <[bool]> download-completed;
+    in-out property <[bool]> download-cancelled;
+
+    property <length> input-height: root.compact || root.history-mode ? 0px : min(max(input.preferred-height, 36px), 200px);
+    property <length> status-height: root.compact || root.history-mode || root.status == "" ? 0px : 26px;
+    property <length> options-height: !root.compact && !root.history-mode && root.mode == BarMode.options ? min(root.options.length * 34px + 6px, 278px) : 0px;
+    property <length> settings-height: root.settings-mode ? settings-layout.preferred-height : 0px;
+    property <length> downloads-height: root.settings-mode ? 0px : root.history-mode ? (root.download-labels.length == 0 ? 92px : min(root.download-labels.length * 62px, 324px) + 36px) : min(root.download-labels.length * (root.compact ? 18px : 62px), root.compact ? 108px : 360px);
+    out property <length> bar-height: root.input-height + root.status-height + root.options-height + root.settings-height + root.downloads-height + 48px;
+
+    callback submitted(string);
+    callback option-chosen(int);
+    callback download-clicked(int);
+    callback expand-requested();
+    callback text-edited(string);
+    callback dismissed();
+    callback height-changed(length);
+    callback settings-requested();
+    callback settings-saved(string, int, int, int, int, int, int, int, string, string, int, int);
+    callback shortcut-captured(string, int);
+    callback settings-closed();
+    callback check-updates();
+    callback install-yt-dlp();
+    callback install-ffmpeg();
+
+    changed bar-height => {
+        root.height-changed(root.bar-height);
+    }
+
+    changed compact => {
+        if (root.compact) {
+            scope.focus();
+        }
+    }
+
+    public function focus-input() {
+        input.focus();
+        input.select-all();
+    }
+
+    function confirm() {
+        if (root.mode == BarMode.input) {
+            root.submitted(root.link);
+        } else if (root.mode == BarMode.options) {
+            root.option-chosen(root.selected);
+        }
+    }
+
+    scope := FocusScope {
+        compact-expand-area := TouchArea {
+            visible: root.compact;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            clicked => { root.expand-requested(); }
+        }
+
+        capture-key-pressed(event) => {
+            if (root.shortcut-recording) {
+                if (event.text == Key.Escape) {
+                    root.shortcut-recording = false;
+                    root.shortcut-status = root.ui-language == 1
+                        ? "Shortcut change cancelled."
+                        : "Kısayol değiştirme iptal edildi.";
+                    return accept;
+                }
+                if (event.text == Key.Control || event.text == Key.Alt
+                    || event.text == Key.Shift || event.text == Key.Meta
+                    || event.text == Key.ControlR || event.text == Key.ShiftR
+                    || event.text == Key.AltGr || event.text == Key.MetaR) {
+                    return accept;
+                }
+                root.shortcut-recording = false;
+                root.shortcut-captured(
+                    event.text,
+                    (event.modifiers.control ? 1 : 0)
+                        + (event.modifiers.alt ? 2 : 0)
+                        + (event.modifiers.shift ? 4 : 0)
+                        + (event.modifiers.meta ? 8 : 0)
+                );
+                return accept;
+            }
+            if (root.compact || root.history-mode) {
+                if (event.text == Key.Escape) {
+                    root.dismissed();
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.confirm();
+                return accept;
+            }
+            if (root.mode == BarMode.options) {
+                if (event.text == Key.UpArrow) {
+                    root.selected = max(0, root.selected - 1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.selected = min(root.options.length - 1, root.selected + 1);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        Rectangle {
+            y: root.shown ? 0px : 30px;
+            opacity: root.shown ? 1.0 : 0.0;
+            animate y { duration: 160ms; easing: ease-out; }
+            animate opacity { duration: 160ms; }
+
+            Rectangle {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                height: parent.height - 24px;
+                background: #000000f5;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: #444444;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000090;
+                drop-shadow-offset-y: 4px;
+
+                VerticalLayout {
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    padding-left: 18px;
+                    padding-right: 12px;
+                    spacing: 0px;
+
+                    Rectangle {
+                        height: root.input-height;
+                        visible: !root.compact && !root.history-mode;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+
+                                flickable := Flickable {
+                                    interactive: false;
+                                    content-width: self.width;
+                                    content-height: max(self.height, input.preferred-height);
+
+                                    input := TextInput {
+                                        x: 0px;
+                                        y: max(0px, (flickable.height - self.preferred-height) / 2);
+                                        width: flickable.width;
+                                        height: self.preferred-height;
+                                        text <=> root.link;
+                                        read-only: false;
+                                        single-line: false;
+                                        wrap: char-wrap;
+                                        font-size: 18px;
+                                        color: #ffffff;
+                                        selection-background-color: #555555;
+                                        edited => { root.text-edited(self.text); }
+                                        cursor-position-changed(pos) => {
+                                            if (pos.y + flickable.content-y < 0px) {
+                                                flickable.content-y = -pos.y;
+                                            } else if (pos.y + flickable.content-y + 24px > flickable.height) {
+                                                flickable.content-y = flickable.height - pos.y - 24px;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: root.ui-language == 1 ? "Paste a link and press Enter" : "Linki yapıştır, Enter'a bas";
+                                    font-size: 18px;
+                                    color: #aaaaaa;
+                                    visible: root.link == "";
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: end;
+
+                                Rectangle {
+                                    width: 36px;
+                                    height: 36px;
+                                    border-radius: 18px;
+                                    background: send-area.has-hover ? #dddddd : #ffffff;
+                                    opacity: (root.mode == BarMode.input || root.mode == BarMode.options) ? 1.0 : 0.4;
+                                    animate background { duration: 100ms; }
+
+                                    send-area := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.confirm(); }
+                                    }
+
+                                    Path {
+                                        x: 10px;
+                                        y: 10px;
+                                        width: 16px;
+                                        height: 16px;
+                                        viewbox-width: 16;
+                                        viewbox-height: 16;
+                                        commands: "M 2 8.5 L 6.5 13 L 14 3.5";
+                                        stroke: #000000;
+                                        stroke-width: 2.2px;
+                                        stroke-line-cap: round;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: root.status-height;
+                        visible: root.status-height > 0px;
+                        clip: true;
+
+                        Text {
+                            y: 8px;
+                            width: parent.width;
+                            text: root.status;
+                            font-size: 13px;
+                            color: #cccccc;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        height: root.options-height;
+                        visible: root.options-height > 0px;
+                        clip: true;
+
+                        Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            interactive: root.options.length > 8;
+                            content-width: self.width;
+                            content-height: root.options.length * 34px + 6px;
+
+                            VerticalLayout {
+                                width: parent.width;
+                                height: root.options.length * 34px + 6px;
+                                padding-top: 6px;
+                                spacing: 0px;
+
+                                for opt[i] in root.options : Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: (i == root.selected || option-row-area.has-hover) ? #ffffff : transparent;
+
+                                    option-row-area := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.selected = i;
+                                            root.option-chosen(i);
+                                        }
+                                    }
+
+                                    Text {
+                                        x: 12px;
+                                        text: opt;
+                                        font-size: 15px;
+                                        color: (i == root.selected || option-row-area.has-hover) ? #000000 : #ffffff;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: root.settings-height;
+                        visible: root.settings-mode;
+                        clip: true;
+
+                        settings-layout := VerticalLayout {
+                            spacing: 6px;
+
+                            Text {
+                                text: root.ui-language == 1 ? "Settings" : "Ayarlar";
+                                height: 24px;
+                                font-size: 19px;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Application settings" : "Uygulama ayarları";
+                                height: 20px;
+                                font-size: 15px;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Download location" : "İndirme konumu";
+                                height: 18px;
+                                font-size: 12px;
+                                color: #cccccc;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: #111111;
+                                border-width: 1px;
+                                border-color: #555555;
+
+                                TextInput {
+                                    x: 10px;
+                                    y: 0px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    text <=> root.download-directory;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 38px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Global shortcut" : "Genel kısayol";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Rectangle {
+                                        width: 160px;
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        background: shortcut-area.has-hover ? #dddddd : #ffffff;
+                                        shortcut-area := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.shortcut-recording = true;
+                                                root.shortcut-status = root.ui-language == 1 ? "Press shortcut keys (Esc cancels)." : "Kısayol tuşlarına basın (Esc iptal eder).";
+                                                scope.focus();
+                                            }
+                                        }
+                                        Text {
+                                            text: root.shortcut-recording ? (root.ui-language == 1 ? "Press keys..." : "Tuşlara basın...") : root.shortcut-label;
+                                            font-size: 12px;
+                                            color: #000000;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 92px;
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        background: reset-shortcut-area.has-hover ? #dddddd : #ffffff;
+                                        reset-shortcut-area := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.shortcut-recording = false;
+                                                root.shortcut-key = "DoubleAlt";
+                                                root.shortcut-modifiers = 0;
+                                                root.shortcut-label = root.ui-language == 1 ? "Alt (double press)" : "Alt (çift basış)";
+                                                root.shortcut-status = root.ui-language == 1 ? "Default shortcut selected; remember to save." : "Varsayılan kısayol seçildi; kaydetmeyi unutmayın.";
+                                            }
+                                        }
+                                        Text {
+                                            text: root.ui-language == 1 ? "Default" : "Varsayılan";
+                                            font-size: 11px;
+                                            color: #000000;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                height: 28px;
+                                text: root.shortcut-status;
+                                font-size: 11px;
+                                color: #cccccc;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Language" : "Dil";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1
+                                        ? ["System language", "Turkish", "English"]
+                                        : ["Bilgisayar dili", "Türkçe", "İngilizce"];
+                                    current-index <=> root.language-preference-index;
+                                }
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "yt-dlp settings" : "yt-dlp ayarları";
+                                height: 20px;
+                                font-size: 15px;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Download engines" : "İndirme motorları";
+                                height: 18px;
+                                font-size: 12px;
+                                color: #cccccc;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                height: 30px;
+                                Text {
+                                    text: root.yt-dlp-installed
+                                        ? "✓ yt-dlp"
+                                        : (root.ui-language == 1 ? "yt-dlp not found" : "yt-dlp bulunamadı");
+                                    horizontal-stretch: 1;
+                                    font-size: 12px;
+                                    color: root.yt-dlp-installed ? #70c795 : #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                if (!root.yt-dlp-installed) : Rectangle {
+                                    width: 100px;
+                                    height: 28px;
+                                    border-radius: 7px;
+                                    background: install-yt-dlp-area.has-hover ? #dddddd : #ffffff;
+                                    install-yt-dlp-area := TouchArea {
+                                        enabled: !root.engine-operation-in-progress;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.install-yt-dlp(); }
+                                    }
+                                    Text {
+                                        text: root.ui-language == 1 ? "Install" : "Yükle";
+                                        font-size: 11px;
+                                        color: #000000;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 30px;
+                                Text {
+                                    text: root.ffmpeg-installed
+                                        ? "✓ FFmpeg"
+                                        : (root.ui-language == 1 ? "FFmpeg not found" : "FFmpeg bulunamadı");
+                                    horizontal-stretch: 1;
+                                    font-size: 12px;
+                                    color: root.ffmpeg-installed ? #70c795 : #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                if (!root.ffmpeg-installed) : Rectangle {
+                                    width: 100px;
+                                    height: 28px;
+                                    border-radius: 7px;
+                                    background: install-ffmpeg-area.has-hover ? #dddddd : #ffffff;
+                                    install-ffmpeg-area := TouchArea {
+                                        enabled: !root.engine-operation-in-progress;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.install-ffmpeg(); }
+                                    }
+                                    Text {
+                                        text: root.ui-language == 1 ? "Install" : "Yükle";
+                                        font-size: 11px;
+                                        color: #000000;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Default video format" : "Varsayılan video biçimi";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: ["MP4", "MKV", "WEBM"];
+                                    current-index <=> root.preferred-format-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1
+                                        ? "Default video quality / type"
+                                        : "Varsayılan video kalitesi / türü";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1
+                                        ? ["Best quality", "144p", "240p", "360p", "480p", "720p", "1080p", "1440p (2K)", "2160p (4K)", "4320p (8K)", "Audio only"]
+                                        : ["En iyi kalite", "144p", "240p", "360p", "480p", "720p", "1080p", "1440p (2K)", "2160p (4K)", "4320p (8K)", "Sadece ses"];
+                                    current-index <=> root.default-quality-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Default audio format" : "Varsayılan ses biçimi";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: ["MP3", "M4A", "OPUS", "FLAC", "WAV"];
+                                    current-index <=> root.audio-format-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Default audio quality" : "Varsayılan ses kalitesi";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1
+                                        ? ["Best quality", "320 kbps", "256 kbps", "192 kbps", "128 kbps"]
+                                        : ["En iyi kalite", "320 kb/sn", "256 kb/sn", "192 kb/sn", "128 kb/sn"];
+                                    current-index <=> root.audio-quality-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Subtitles" : "Altyazı";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1
+                                        ? ["Off", "Separate file", "Embed in video"]
+                                        : ["Kapalı", "Ayrı dosya", "Videoya göm"];
+                                    current-index <=> root.subtitle-mode-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Embed metadata" : "Videoya metadata ekle";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1 ? ["Off", "On"] : ["Kapalı", "Açık"];
+                                    current-index <=> root.embed-metadata-index;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "Embed thumbnail" : "Thumbnail'ı dosyaya ekle";
+                                    horizontal-stretch: 1;
+                                    font-size: 13px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    width: 220px;
+                                    model: root.ui-language == 1 ? ["Off", "On"] : ["Kapalı", "Açık"];
+                                    current-index <=> root.embed-thumbnail-index;
+                                }
+                            }
+
+                            Text {
+                                text: root.ui-language == 1
+                                    ? "Advanced yt-dlp options (one argument per line)"
+                                    : "Gelişmiş yt-dlp seçenekleri (her satıra bir argüman)";
+                                height: 18px;
+                                font-size: 12px;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: 96px;
+                                border-radius: 8px;
+                                background: #111111;
+                                border-width: 1px;
+                                border-color: #555555;
+
+                                TextInput {
+                                    x: 10px;
+                                    y: 6px;
+                                    width: parent.width - 20px;
+                                    height: parent.height - 12px;
+                                    text <=> root.advanced-args;
+                                    font-size: 12px;
+                                    color: #ffffff;
+                                    selection-background-color: #555555;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            Text {
+                                text: root.ui-language == 1
+                                    ? "Example: --cookies, then the path to cookies.txt on the next line. The app manages output and progress arguments."
+                                    : "Örnek: --cookies ardından bir sonraki satıra cookies.txt yolu. Uygulama çıktı ve ilerleme argümanlarını kendisi yönetir.";
+                                height: 26px;
+                                font-size: 10px;
+                                color: #cccccc;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                Text {
+                                    text: root.ui-language == 1 ? "yt-dlp: check and apply updates" : "yt-dlp: güncellemeyi denetle ve uygula";
+                                    horizontal-stretch: 1;
+                                    font-size: 11px;
+                                    color: #ffffff;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 132px;
+                                    height: 30px;
+                                    border-radius: 8px;
+                                    background: update-area.has-hover ? #dddddd : #ffffff;
+                                    update-area := TouchArea {
+                                        enabled: !root.engine-operation-in-progress;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.check-updates(); }
+                                    }
+                                    Text {
+                                        text: root.ui-language == 1 ? "Check / update" : "Denetle / güncelle";
+                                        font-size: 11px;
+                                        color: #000000;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                height: 42px;
+                                text: root.settings-status;
+                                font-size: 11px;
+                                color: #cccccc;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                alignment: end;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    width: 100px;
+                                    height: 32px;
+                                    border-radius: 8px;
+                                    background: save-settings-area.has-hover ? #dddddd : #ffffff;
+                                    save-settings-area := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.settings-saved(
+                                                root.download-directory,
+                                                root.preferred-format-index,
+                                                root.default-quality-index,
+                                                root.audio-format-index,
+                                                root.audio-quality-index,
+                                                root.subtitle-mode-index,
+                                                root.embed-metadata-index,
+                                                root.embed-thumbnail-index,
+                                                root.advanced-args,
+                                                root.shortcut-key,
+                                                root.shortcut-modifiers,
+                                                root.language-preference-index
+                                            );
+                                        }
+                                    }
+                                    Text {
+                                        text: root.ui-language == 1 ? "Save" : "Kaydet";
+                                        font-size: 13px;
+                                        color: #000000;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 120px;
+                                    height: 32px;
+                                    border-radius: 8px;
+                                    background: close-settings-area.has-hover ? #dddddd : #ffffff;
+                                    close-settings-area := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.settings-closed(); }
+                                    }
+                                    Text {
+                                        text: root.ui-language == 1 ? "Back to history" : "Geçmişe dön";
+                                        font-size: 12px;
+                                        color: #000000;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: root.downloads-height;
+                        visible: root.downloads-height > 0px;
+                        clip: true;
+
+                        Rectangle {
+                            x: parent.width - 44px;
+                            y: 0px;
+                            width: 36px;
+                            height: 30px;
+                            border-radius: 8px;
+                            background: history-settings-area.has-hover ? #dddddd : #ffffff;
+                            visible: root.history-mode;
+                            history-settings-area := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.settings-requested(); }
+                            }
+                            Image {
+                                x: (parent.width - 18px) / 2;
+                                y: (parent.height - 18px) / 2;
+                                width: 18px;
+                                height: 18px;
+                                source: @image-url("settings.svg");
+                                image-fit: contain;
+                            }
+                        }
+
+                        Flickable {
+                            y: root.history-mode ? 36px : 0px;
+                            height: parent.height - self.y;
+                            interactive: true;
+                            content-width: self.width;
+                            content-height: root.download-labels.length * (root.compact ? 18px : 62px);
+
+                            VerticalLayout {
+                                width: parent.width;
+                                height: root.download-labels.length * (root.compact ? 18px : 62px);
+                                spacing: 2px;
+
+                                for label[i] in root.download-labels : Rectangle {
+                                    width: parent.width;
+                                    height: root.compact ? 16px : 60px;
+                                    border-radius: 8px;
+                                    background: download-row-area.has-hover ? #222222 : transparent;
+
+                                    download-row-area := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.download-clicked(i); }
+                                    }
+
+                                    Rectangle {
+                                        x: 8px;
+                                        y: 4px;
+                                        width: 72px;
+                                        height: 42px;
+                                        border-radius: 6px;
+                                        background: #111111;
+                                        clip: true;
+                                        visible: !root.compact && root.download-thumbnails[i].width > 0;
+
+                                        Image {
+                                            source: root.download-thumbnails[i];
+                                            width: parent.width;
+                                            height: parent.height;
+                                            image-fit: cover;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        x: root.compact ? 14px : 8px;
+                                        y: root.compact ? 5px : 52px;
+                                        width: parent.width - (root.compact ? 28px : 16px);
+                                        height: root.compact ? 6px : 4px;
+                                        border-radius: 2px;
+                                        background: root.download-cancelled[i] ? #737381 : #333333;
+
+                                        Rectangle {
+                                            width: root.download-progresses[i] > 0
+                                                ? max(3px, parent.width * root.download-progresses[i])
+                                                : 0px;
+                                            height: parent.height;
+                                            border-radius: 2px;
+                                            background: root.download-cancelled[i] ? #737381 : root.download-completed[i] ? #70c795 : #ffffff;
+                                            animate width { duration: 150ms; }
+                                        }
+                                    }
+
+                                    Text {
+                                        x: root.compact ? 14px : root.download-thumbnails[i].width > 0 ? 88px : 8px;
+                                        y: root.compact ? 0px : 2px;
+                                        width: parent.width - (root.compact ? 14px : root.download-thumbnails[i].width > 0 ? 96px : 16px);
+                                        height: root.compact ? 16px : 20px;
+                                        text: label;
+                                        font-size: root.compact ? 10px : 13px;
+                                        color: download-row-area.has-hover && root.download-active[i] ? #ff4545 : root.download-completed[i] ? #70c795 : #ffffff;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        visible: !root.compact;
+                                    }
+
+                                    Text {
+                                        x: root.download-thumbnails[i].width > 0 ? 88px : 8px;
+                                        y: 24px;
+                                        width: parent.width - (root.download-thumbnails[i].width > 0 ? 96px : 16px);
+                                        height: 18px;
+                                        text: root.download-details[i];
+                                        font-size: 11px;
+                                        color: #cccccc;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        visible: !root.compact;
+                                    }
+
+                                    Text {
+                                        width: 14px;
+                                        height: 16px;
+                                        text: "✓";
+                                        font-size: 12px;
+                                        color: #70c795;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        visible: root.compact && root.download-completed[i];
+                                    }
+                                }
+                            }
+
+                        }
+
+                        Text {
+                            x: 12px;
+                            y: root.history-mode ? 36px : 0px;
+                            width: parent.width - 24px;
+                            height: parent.height - self.y;
+                            text: root.ui-language == 1 ? "No downloads yet" : "Henüz indirme yok";
+                            font-size: 13px;
+                            color: #cccccc;
+                            vertical-alignment: center;
+                            visible: root.history-mode && root.download-labels.length == 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DownloadTray inherits SystemTrayIcon {
+    in-out property <int> ui-language: 0;
+    icon: @image-url("tray-icon.svg");
+    tooltip: root.ui-language == 1 ? "DLBar - Downloads" : "DLBar - İndirmeler";
+    clicked => { root.open-history(); }
+
+    Menu {
+        MenuItem {
+            title: root.ui-language == 1 ? "Download history" : "İndirme geçmişi";
+            activated => { root.open-history(); }
+        }
+        MenuItem {
+            title: root.ui-language == 1 ? "Settings" : "Ayarlar";
+            activated => { root.open-settings(); }
+        }
+        MenuItem {
+            title: root.ui-language == 1 ? "Exit" : "Çıkış";
+            activated => { root.quit-requested(); }
+        }
+    }
+
+    callback open-history();
+    callback open-settings();
+    callback quit-requested();
+}
