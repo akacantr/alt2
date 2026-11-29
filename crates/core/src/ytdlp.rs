@@ -106,7 +106,7 @@ pub struct Progress {
 
 impl Progress {
     fn parse(line: &str) -> Option<Self> {
-        let rest = line.strip_prefix("DLBAR|")?;
+        let rest = line.strip_prefix("ALT2|")?;
         let mut it = rest.split('|');
         let percent = it
             .next()?
@@ -129,7 +129,7 @@ impl Progress {
 }
 
 fn parse_output_path(line: &str) -> Option<PathBuf> {
-    line.strip_prefix("DLBARFILE|")
+    line.strip_prefix("ALT2FILE|")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
 }
@@ -225,9 +225,9 @@ impl YtDlp {
                 "--no-playlist",
                 "--windows-filenames",
                 "--progress-template",
-                "download:DLBAR|%(progress._percent)s|%(progress._speed_str)s|%(progress._eta_str)s",
+                "download:ALT2|%(progress._percent)s|%(progress._speed_str)s|%(progress._eta_str)s",
                 "--print",
-                "after_move:DLBARFILE|%(filepath)s",
+                "after_move:ALT2FILE|%(filepath)s",
                 "-o",
                 "%(title)s [%(id)s].%(ext)s",
                 "-P",
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn parses_numeric_download_progress_template() {
-        let progress = Progress::parse("DLBAR|12.5|1.2MiB/s|00:03").unwrap();
+        let progress = Progress::parse("ALT2|12.5|1.2MiB/s|00:03").unwrap();
         assert_eq!(progress.percent, 12.5);
         assert_eq!(progress.speed, "1.2MiB/s");
         assert_eq!(progress.eta, "00:03");
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn parses_yt_dlp_output_path() {
-        let path = r"DLBARFILE|C:\Users\user\Downloads\video.mp4";
+        let path = r"ALT2FILE|C:\Users\user\Downloads\video.mp4";
         assert_eq!(
             parse_output_path(path),
             Some(PathBuf::from(r"C:\Users\user\Downloads\video.mp4"))
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn ignores_unrelated_and_empty_output_lines() {
         assert_eq!(parse_output_path("some yt-dlp output"), None);
-        assert_eq!(parse_output_path("DLBARFILE|"), None);
+        assert_eq!(parse_output_path("ALT2FILE|"), None);
     }
 
     #[test]

@@ -1,15 +1,15 @@
 [package]
-name = "dlbar-app"
+name = "alt2-app"
 version = "0.1.0"
 edition = "2021"
 build = "build.rs"
 
 [[bin]]
-name = "dlbar-app"
+name = "alt2-app"
 path = "src/main.rs"
 
 [dependencies]
-dlbar-core = { path = "../core" }
+alt2-core = { path = "../core" }
 slint = "1"
 arboard = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "process"] }

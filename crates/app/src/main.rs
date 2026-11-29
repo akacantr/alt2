@@ -3,7 +3,7 @@
 mod hotkey;
 mod winutil;
 
-use dlbar_core::{
+use alt2_core::{
     classify, quality_options, LinkKind, MediaInfo, Progress, QualityOption, SpotifyKind, YtDlp,
     YtDlpError,
 };
@@ -31,7 +31,7 @@ use windows_sys::Win32::UI::Shell::{
 
 slint::include_modules!();
 
-const WINDOW_TITLE: &str = "DLBarWindow";
+const WINDOW_TITLE: &str = "alt2Window";
 const BAR_WIDTH: f32 = 680.0;
 const BOTTOM_MARGIN: f32 = 16.0;
 const FOCUS_GRACE: Duration = Duration::from_millis(600);
@@ -1375,7 +1375,7 @@ async fn fetch_thumbnail(url: &str) -> Result<SharedPixelBuffer<Rgba8Pixel>, Str
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
-        .user_agent("DLBar/0.1")
+        .user_agent("alt2/0.1")
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
@@ -1513,7 +1513,7 @@ fn load_settings() -> AppSettings {
 fn settings_file_path() -> Result<PathBuf, String> {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
-        .map(|path| path.join("DLBar").join("settings.json"))
+        .map(|path| path.join("alt2").join("settings.json"))
         .ok_or_else(|| "APPDATA ortam değişkeni tanımlı değil".to_string())
 }
 
@@ -2224,7 +2224,7 @@ fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEngine) {
                     Ok(())
                 } else {
                     Err(format!(
-                        "{} was installed, but its executable could not be located. Restart DLBar and check again.",
+                        "{} was installed, but its executable could not be located. Restart alt2 and check again.",
                         engine.label()
                     ))
                 }
@@ -2286,7 +2286,7 @@ fn find_tool_binary(name: &str) -> Option<PathBuf> {
     let mut search_directories = Vec::new();
 
     if let Some(local_app_data) = &local_app_data {
-        search_directories.push(local_app_data.join("DLBar").join("bin"));
+        search_directories.push(local_app_data.join("alt2").join("bin"));
         search_directories.push(
             local_app_data
                 .join("Microsoft")
@@ -2510,7 +2510,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let root =
-            std::env::temp_dir().join(format!("dlbar-tool-lookup-{}-{unique}", std::process::id()));
+            std::env::temp_dir().join(format!("alt2-tool-lookup-{}-{unique}", std::process::id()));
         let bin = root.join("package").join("bin");
         fs::create_dir_all(&bin).unwrap();
         let executable = bin.join("ffmpeg.exe");

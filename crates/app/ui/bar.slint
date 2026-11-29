@@ -3,7 +3,7 @@ import { ComboBox } from "std-widgets.slint";
 export enum BarMode { input, loading, options }
 
 export component BarWindow inherits Window {
-    title: "DLBarWindow";
+    title: "alt2Window";
     icon: @image-url("icon.svg");
     no-frame: true;
     always-on-top: true;
@@ -942,7 +942,7 @@ export component BarWindow inherits Window {
 export component DownloadTray inherits SystemTrayIcon {
     in-out property <int> ui-language: 0;
     icon: @image-url("tray-icon.svg");
-    tooltip: root.ui-language == 1 ? "DLBar - Downloads" : "DLBar - İndirmeler";
+    tooltip: root.ui-language == 1 ? "alt2 - Downloads" : "alt2 - İndirmeler";
     clicked => { root.open-history(); }
 
     Menu {

@@ -1,6 +1,6 @@
-# DLBar
+# alt2
 
-**DLBar**, Windows için çift Alt ile açılan, bağlantıları yt-dlp ile çözümleyip video ve ses indirmelerini yönetmeye yarayan kompakt bir masaüstü uygulamasıdır. Uygulama, indirme sürerken küçük bir ilerleme çubuğuna küçülebilir; geçmiş ve ayarlar sistem tepsisinden açılır.
+**alt2**, Windows için çift Alt ile açılan, bağlantıları yt-dlp ile çözümleyip video ve ses indirmelerini yönetmeye yarayan kompakt bir masaüstü uygulamasıdır. Uygulama, indirme sürerken küçük bir ilerleme çubuğuna küçülebilir; geçmiş ve ayarlar sistem tepsisinden açılır.
 
 [English](#english)
 
@@ -41,7 +41,7 @@ cargo build --workspace
 cargo test --workspace
 
 # Masaüstü uygulamasını başlat
-cargo run -p dlbar-app
+cargo run -p alt2-app
 ```
 
 ### GUI kullanımı
@@ -50,7 +50,7 @@ cargo run -p dlbar-app
 2. Panoda tanınan bir bağlantı varsa giriş alanı otomatik doldurulur; yoksa bağlantıyı yapıştırın.
 3. Enter'a basın. Video/ses bağlantısı yt-dlp ile çözümlenir ve kalite seçenekleri görüntülenir.
 4. İstediğiniz seçeneğe tıklayın veya klavyeyle seçip Enter'a basın.
-5. İndirme geçmişi penceresi sistem tepsisindeki DLBar simgesine tıklayarak açılır. Tepsi simgesinin sağ tık menüsünde geçmiş, ayarlar ve çıkış seçenekleri vardır.
+5. İndirme geçmişi penceresi sistem tepsisindeki alt2 simgesine tıklayarak açılır. Tepsi simgesinin sağ tık menüsünde geçmiş, ayarlar ve çıkış seçenekleri vardır.
 
 İndirme devam ederken bar kompakt görünüme geçebilir. Kısayola yeniden basarak barı genişletin; barı kapatmak devam eden indirmeyi sonlandırmaz. Esc, normal giriş/sonuç ekranında barı kapatır; kalite listesi veya çözümleme ekranındaysa giriş alanına döner.
 
@@ -65,14 +65,14 @@ Ayarlar penceresinden şunlar yapılandırılabilir:
 - Gelişmiş yt-dlp argümanları (her satıra bir argüman).
 - yt-dlp ve FFmpeg algılama/kurulumu; yt-dlp güncelleme denetimi.
 
-Ayarlar `%APPDATA%\DLBar\settings.json` içinde saklanır. Varsayılan indirme klasörü Windows kullanıcısının `Downloads` klasörüdür.
+Ayarlar `%APPDATA%\alt2\settings.json` içinde saklanır. Varsayılan indirme klasörü Windows kullanıcısının `Downloads` klasörüdür.
 
 ### Komut satırı prototipi
 
 CLI, medya bağlantılarını yt-dlp ile çözümleyip kalite seçimi sunar:
 
 ```powershell
-cargo run -p dlbar-cli -- "https://www.youtube.com/watch?v=VIDEO_ID"
+cargo run -p alt2-cli -- "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
 
 Argüman verilmezse bağlantı etkileşimli olarak sorulur. CLI şu anda GUI'deki tüm indirme özelliklerini sunmaz. Torrent, Spotify, doğrudan dosya ve oynatma listesi akışları projede sınıflandırılır ancak indirme desteği henüz tamamlanmamıştır.
@@ -90,10 +90,10 @@ cargo test --workspace
 cargo check --workspace
 
 # Optimizasyonlu Windows uygulaması
-cargo build --release -p dlbar-app
+cargo build --release -p alt2-app
 ```
 
-Release çalıştırılabilir dosyası `target\release\dlbar-app.exe` altında oluşur. `target` derleme çıktısıdır; Git'e eklenmemelidir. Cargo workspace uygulama odaklı olduğundan `Cargo.lock` sürüm kontrolünde tutulmalıdır.
+Release çalıştırılabilir dosyası `target\release\alt2-app.exe` altında oluşur. `target` derleme çıktısıdır; Git'e eklenmemelidir. Cargo workspace uygulama odaklı olduğundan `Cargo.lock` sürüm kontrolünde tutulmalıdır.
 
 ### Proje yapısı
 
@@ -121,7 +121,7 @@ Bu klasörde henüz bir `LICENSE` dosyası bulunmuyor. Herkese açık yayımlama
 
 ## English
 
-**DLBar** is a Windows desktop app that opens with a double-Alt shortcut and uses yt-dlp to inspect media links and manage video/audio downloads. While downloads are running, the window can collapse to a compact progress view; history and settings are available from the system tray.
+**alt2** is a Windows desktop app that opens with a double-Alt shortcut and uses yt-dlp to inspect media links and manage video/audio downloads. While downloads are running, the window can collapse to a compact progress view; history and settings are available from the system tray.
 
 ### Features
 
@@ -155,17 +155,17 @@ Run these commands from the workspace root in PowerShell:
 ```powershell
 cargo build --workspace
 cargo test --workspace
-cargo run -p dlbar-app
+cargo run -p alt2-app
 ```
 
 Press Alt twice quickly to open the bar. If the clipboard contains a recognized link, it is filled in automatically. Press Enter to resolve a media link, then choose a format and quality. Click the tray icon to open download history; right-click it for history, settings, and exit.
 
-Settings are stored in `%APPDATA%\DLBar\settings.json`. The default output folder is the current Windows user's `Downloads` directory.
+Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the current Windows user's `Downloads` directory.
 
 Run the CLI prototype with:
 
 ```powershell
-cargo run -p dlbar-cli -- "https://www.youtube.com/watch?v=VIDEO_ID"
+cargo run -p alt2-cli -- "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
 
 ### Development commands
@@ -174,10 +174,10 @@ cargo run -p dlbar-cli -- "https://www.youtube.com/watch?v=VIDEO_ID"
 cargo fmt --all -- --check
 cargo test --workspace
 cargo check --workspace
-cargo build --release -p dlbar-app
+cargo build --release -p alt2-app
 ```
 
-The release executable is created at `target\release\dlbar-app.exe`. Do not commit the generated `target` directory. Keep `Cargo.lock` under version control for this application workspace.
+The release executable is created at `target\release\alt2-app.exe`. Do not commit the generated `target` directory. Keep `Cargo.lock` under version control for this application workspace.
 
 ### Publish to GitHub
 

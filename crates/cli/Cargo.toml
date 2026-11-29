@@ -1,12 +1,12 @@
 [package]
-name = "dlbar-cli"
+name = "alt2-cli"
 version = "0.1.0"
 edition = "2021"
 
 [[bin]]
-name = "dlbar"
+name = "alt2"
 path = "src/main.rs"
 
 [dependencies]
-dlbar-core = { path = "../core" }
+alt2-core = { path = "../core" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

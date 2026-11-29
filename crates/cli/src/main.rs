@@ -1,4 +1,4 @@
-use dlbar_core::{classify, quality_options, LinkKind, YtDlp};
+use alt2_core::{classify, quality_options, LinkKind, YtDlp};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
