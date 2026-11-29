@@ -174,7 +174,7 @@ impl YtDlp {
     pub async fn probe(&self, url: &str) -> Result<MediaInfo, YtDlpError> {
         let out = self
             .command()
-            .args(["-J", "--no-warnings", "--flat-playlist", "--no-playlist"])
+            .args(["-J", "--no-warnings", "--flat-playlist"])
             .args(&self.extra_args)
             .arg("--")
             .arg(url)
@@ -308,5 +308,17 @@ mod tests {
             Some("https://example.com/thumb.jpg")
         );
         assert_eq!(without_thumbnail.thumbnail, None);
+    }
+
+    #[test]
+    fn identifies_playlist_metadata_from_flat_probe_results() {
+        let playlist: MediaInfo =
+            serde_json::from_str(r#"{"_type":"playlist","entries":[{"id":"one"},{"id":"two"}]}"#)
+                .unwrap();
+        let video: MediaInfo = serde_json::from_str(r#"{"_type":"video","id":"one"}"#).unwrap();
+
+        assert!(playlist.is_playlist());
+        assert_eq!(playlist.entries.len(), 2);
+        assert!(!video.is_playlist());
     }
 }

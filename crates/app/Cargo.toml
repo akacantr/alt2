@@ -12,7 +12,7 @@ path = "src/main.rs"
 alt2-core = { path = "../core" }
 slint = "1"
 arboard = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
