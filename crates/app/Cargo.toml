@@ -1,6 +1,6 @@
 [package]
 name = "alt2-app"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 build = "build.rs"
 
@@ -31,3 +31,4 @@ windows-sys = { version = "0.59", features = [
 
 [build-dependencies]
 slint-build = "1"
+winresource = "0.1"
