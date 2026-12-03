@@ -163,7 +163,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "alt2-app"
-version = "0.1.1"
+version = "0.1.3"
 dependencies = [
  "alt2-core",
  "arboard",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "alt2-cli"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "alt2-core",
  "tokio",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "alt2-core"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "reqwest",
  "serde",

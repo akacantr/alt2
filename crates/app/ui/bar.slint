@@ -1,8 +1,17 @@
-import { ComboBox } from "std-widgets.slint";
+import { ComboBox, Palette } from "std-widgets.slint";
 
 export enum BarMode { input, loading, options }
 
 export component BarWindow inherits Window {
+    // Keep Slint's built-in controls (especially ComboBox and its popup) in
+    // sync with Alt2's independently selectable light/dark theme.
+    init => {
+        Palette.color-scheme = root.theme-index == 1 ? ColorScheme.light : ColorScheme.dark;
+    }
+    changed theme-index => {
+        Palette.color-scheme = root.theme-index == 1 ? ColorScheme.light : ColorScheme.dark;
+    }
+
     title: "alt2Window";
     icon: @image-url("icon.svg");
     no-frame: true;
@@ -73,9 +82,11 @@ export component BarWindow inherits Window {
     property <length> status-height: root.compact || root.history-mode || root.status == "" ? 0px : 26px;
     property <length> options-height: !root.compact && !root.history-mode && root.mode == BarMode.options ? min(root.options.length * 34px + 6px, 278px) : 0px;
     property <length> settings-height: root.settings-mode ? min(settings-layout.preferred-height, 1010px) : 0px;
-    property <color> accent-color: #60a5fa;
-    property <color> success-color: root.theme-index == 1 ? #15803d : #4ade80;
-    property <color> danger-color: root.theme-index == 1 ? #dc2626 : #ff7777;
+    property <color> accent-color: root.theme-index == 1 ? #2563eb : #60a5fa;
+    property <color> accent-text-color: root.theme-index == 1 ? #ffffff : #111827;
+    property <color> success-color: root.theme-index == 1 ? #166534 : #4ade80;
+    property <color> danger-color: root.theme-index == 1 ? #b91c1c : #ff7777;
+    property <color> danger-text-color: root.theme-index == 1 ? #ffffff : #17191d;
     property <color> panel-color: root.theme-index == 1 ? #f4f5f7 : #000000f5;
     property <color> panel-border-color: root.theme-index == 1 ? #c8cbd1 : #444444;
     property <color> primary-text-color: root.theme-index == 1 ? #17191d : #ffffff;
@@ -91,7 +102,7 @@ export component BarWindow inherits Window {
     property <color> shadow-color: #00000090;
     property <color> row-hover-color: root.theme-index == 1 ? #e8ebf0 : #222222;
     property <color> selected-color: root.theme-index == 1 ? #dce8f7 : #ffffff;
-    property <color> selected-text-color: #000000;
+    property <color> selected-text-color: root.accent-text-color;
     property <color> muted-control-color: root.theme-index == 1 ? #cbd0d8 : #444444;
     property <length> downloads-height: root.settings-mode ? 0px : root.history-mode ? (root.download-labels.length == 0 ? 110px : min(root.download-labels.length * 70px, 324px) + 72px) : min(root.download-labels.length * (root.compact ? 18px : 70px), root.compact ? 108px : 360px);
     out property <length> bar-height: root.input-height + root.status-height + root.options-height + root.settings-height + root.downloads-height + 48px;
@@ -435,6 +446,7 @@ export component BarWindow inherits Window {
                                         font-size: 18px;
                                         color: root.primary-text-color;
                                         selection-background-color: root.accent-color;
+                                        selection-foreground-color: root.selected-text-color;
                                         edited => { root.text-edited(self.text); }
                                         cursor-position-changed(pos) => {
                                             if (pos.y + flickable.content-y < 0px) {
@@ -603,6 +615,8 @@ export component BarWindow inherits Window {
                                     text <=> root.download-directory;
                                     font-size: 13px;
                                     color: root.primary-text-color;
+                                    selection-background-color: root.accent-color;
+                                    selection-foreground-color: root.selected-text-color;
                                     vertical-alignment: center;
                                     single-line: true;
                                 }
@@ -1022,6 +1036,7 @@ export component BarWindow inherits Window {
                                     font-size: 12px;
                                     color: root.primary-text-color;
                                     selection-background-color: root.accent-color;
+                                    selection-foreground-color: root.selected-text-color;
                                     single-line: false;
                                     wrap: word-wrap;
                                 }
@@ -1126,6 +1141,8 @@ export component BarWindow inherits Window {
                                     text <=> root.history-query;
                                     font-size: 11px;
                                     color: root.primary-text-color;
+                                    selection-background-color: root.accent-color;
+                                    selection-foreground-color: root.selected-text-color;
                                     vertical-alignment: center;
                                     single-line: true;
                                 }
@@ -1263,28 +1280,28 @@ export component BarWindow inherits Window {
                                                 background: download-action-area.has-hover ? root.hover-color : root.muted-control-color;
                                                 visible: root.download-active[i] || root.download-paused[i] || root.download-retryable[i] || root.download-completed[i];
                                                 download-action-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-action(i); } }
-                                                Text { text: root.download-paused[i] ? "▶" : (root.download-retryable[i] || root.download-completed[i]) ? "↻" : "Ⅱ"; font-size: 13px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                                Text { text: root.download-paused[i] ? "▶" : (root.download-retryable[i] || root.download-completed[i]) ? "↻" : "Ⅱ"; font-size: 13px; color: download-action-area.has-hover ? root.hover-text-color : root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
                                             }
                                             Rectangle {
                                                 width: 26px; height: 26px; border-radius: 6px;
                                                 background: download-cancel-area.has-hover ? root.danger-color : root.muted-control-color;
                                                 visible: root.download-active[i] || root.download-paused[i];
                                                 download-cancel-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-cancel(i); } }
-                                                Text { text: "×"; font-size: 16px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                                Text { text: "×"; font-size: 16px; color: download-cancel-area.has-hover ? root.danger-text-color : root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
                                             }
                                             Rectangle {
                                                 width: 26px; height: 26px; border-radius: 6px;
                                                 background: open-file-area.has-hover ? root.hover-color : root.muted-control-color;
                                                 visible: root.history-mode && root.download-completed[i];
                                                 open-file-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-open-file(i); } }
-                                                Text { text: "▶"; font-size: 11px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                                Text { text: "▶"; font-size: 11px; color: open-file-area.has-hover ? root.hover-text-color : root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
                                             }
                                             Rectangle {
                                                 width: 26px; height: 26px; border-radius: 6px;
                                                 background: copy-url-area.has-hover ? root.hover-color : root.muted-control-color;
                                                 visible: root.history-mode;
                                                 copy-url-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-copy-url(i); } }
-                                                Text { text: "↗"; font-size: 13px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                                Text { text: "↗"; font-size: 13px; color: copy-url-area.has-hover ? root.hover-text-color : root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
                                             }
                                         }
                                     }
@@ -1386,7 +1403,7 @@ export component BarWindow inherits Window {
                                                 if (i == 3) { root.picker-win = !root.picker-win; }
                                                 root.update-picker-modifiers();
                                             } }
-                                            Text { text: mod; color: root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: mod; color: (i == 0 && root.picker-control) || (i == 1 && root.picker-alt) || (i == 2 && root.picker-shift) || (i == 3 && root.picker-win) ? root.accent-text-color : modifier-area.has-hover ? root.hover-text-color : root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                         Rectangle {
                                             horizontal-stretch: 1;
@@ -1394,7 +1411,7 @@ export component BarWindow inherits Window {
                                             border-radius: 4px;
                                             background: root.picker-double ? root.accent-color : repeat-area.has-hover ? root.hover-color : root.muted-control-color;
                                             repeat-area := TouchArea { mouse-cursor: pointer; clicked => { root.picker-double = !root.picker-double; root.update-picker-modifiers(); } }
-                                            Text { text: root.picker-double ? "Double press ✓" : "Double press"; color: root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: root.picker-double ? "Double press ✓" : "Double press"; color: root.picker-double ? root.accent-text-color : repeat-area.has-hover ? root.hover-text-color : root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                     }
                                     HorizontalLayout {

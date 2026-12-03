@@ -35,14 +35,39 @@ jobs:
         env:
           RUSTFLAGS: "-C target-feature=+crt-static"
 
-      - name: Rename binary with tag version
+      - name: Validate version and package Windows x64 binary
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          Copy-Item "target\release\alt2-app.exe" "alt2-$tag-windows-x64.exe"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Release tag must use vMAJOR.MINOR.PATCH; received '$tag'."
+          }
+          $tagVersion = $tag.Substring(1)
+          $packageVersion = (Select-String -Path "crates\app\Cargo.toml" -Pattern '^version = "([^"]+)"').Matches.Groups[1].Value
+          if ($tagVersion -ne $packageVersion) {
+            throw "Release tag $tag does not match alt2-app package version $packageVersion."
+          }
+          $source = "target\release\alt2-app.exe"
+          $artifact = "alt2-$tag-windows-x64.exe"
+          Copy-Item $source $artifact
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $artifact))
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          if ($machine -ne 0x8664) {
+            throw ("Expected AMD64 PE (0x8664), received 0x{0:X4}." -f $machine)
+          }
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $artifact = "alt2-${{ github.ref_name }}-windows-x64.exe"
+          $hash = (Get-FileHash $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $artifact" | Set-Content -Path "$artifact.sha256" -NoNewline
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: alt2-${{ github.ref_name }}-windows-x64.exe
+          files: |
+            alt2-${{ github.ref_name }}-windows-x64.exe
+            alt2-${{ github.ref_name }}-windows-x64.exe.sha256
           generate_release_notes: true

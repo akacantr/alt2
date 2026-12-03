@@ -29,13 +29,13 @@
   - **Audio:** `MP3`, `M4A`, `OPUS`, `FLAC`, `WAV` with audio quality preferences
 - **Compact Progress:** Shows download progress, speed, completion, pause/resume, and cancellation in the existing small bar.
 - **Lightweight Queue:** Choose 1–5 simultaneous video jobs and an optional per-video (per child download) speed cap (unlimited, 256 KiB/s, 512 KiB/s, 1/2/5 MiB/s). A playlist's aggregate throughput can reach the per-video cap multiplied by its active child count; concurrency remains globally shared with normal video jobs. Completed outputs are checkpointed, and recent published files are reconciled on recovery to reduce duplicate downloads after an interrupted checkpoint.
-- **Download History:** Search by title, URL, or failure; filter active/completed/failed items; open completed files in Explorer; retry or re-download; copy source URLs; import legacy JSON histories and export versioned JSON.
-- **Personalization:** Dark/light appearance, language, and one persistent global shortcut configurable from a standard full-size keyboard image or by capturing a physical key combination. Existing tray and mini-bar behavior is retained.
+- **Download History:** Search by title, URL, or failure; filter active/completed/failed items; open completed files in Explorer; retry or re-download; and copy source URLs.
+- **Personalization:** Dark/light appearance, language, and one persistent global shortcut configurable by clicking a standard 104-key keyboard illustration or capturing a physical key combination. Existing tray and mini-bar behavior is retained.
 - **Optional Sound:** Independently enable a small Windows system sound for successful and failed downloads; disabled by default.
 - **Clipboard Assist:** A supported URL copied within the last five seconds is automatically inspected when the bar opens. If alt2 was not running at copy time, Windows clipboard history is checked for that exact URL and its timestamp; this cold-start path requires Windows clipboard history to be enabled. If history is unavailable or disabled, the existing manual Enter workflow is preserved. Clipboard contents are not persisted by alt2.
 - **System Tray:** Access download history, settings, and exit from the tray icon; click a completed item to reveal it in File Explorer.
 - **Bilingual UI:** English and Turkish interface with automatic system language detection.
-- **Built-in Tool Management:** `yt-dlp`, Deno/Node.js, and `FFmpeg` detection; explicit WinGet install actions for missing tools; `yt-dlp` update checks.
+- **Built-in Tool Management:** A consolidated Dependencies & Updates section detects `yt-dlp`, Deno/Node.js, and `FFmpeg`, offers explicit WinGet install actions for missing tools, and provides a direct `yt-dlp` update check.
 
 ### Platform & Requirements
 
@@ -53,7 +53,11 @@
 
 ### Getting Started
 
-Open PowerShell in the workspace root:
+Download the latest portable Windows x64 executable from [GitHub Releases](https://github.com/akacantr/alt2/releases/latest). No installer is required. The matching `.sha256` file is published alongside the executable for integrity verification.
+
+To verify the downloaded file in PowerShell, run `Get-FileHash .\alt2-vX.Y.Z-windows-x64.exe -Algorithm SHA256` and compare the result with the published checksum.
+
+To build from source, open PowerShell in the workspace root:
 
 ```powershell
 # Build the workspace
@@ -68,7 +72,7 @@ cargo run -p alt2-app
 
 ### Usage
 
-1. Launch `target\release\alt2-app.exe` (or build it with Cargo) and press `Alt` twice quickly (default shortcut). A second launch exits quietly; only one tray icon and global shortcut listener are kept per Windows session.
+1. Launch the downloaded `alt2-vX.Y.Z-windows-x64.exe` (or build `target\release\alt2-app.exe` from source) and press `Alt` twice quickly (default shortcut). A second launch exits quietly; only one tray icon and global shortcut listener are kept per Windows session.
 2. If a recognized link was copied within the last five seconds, opening the bar starts inspection automatically. When alt2 was not running at copy time, this uses Windows clipboard history (if enabled) to verify the exact URL and copy timestamp. If history is unavailable, the recognized clipboard link fills the input and Enter is required; you can also paste a link manually.
 3. Press `Enter`. alt2 inspects the page or direct file and lists available media/quality choices.
 4. For pages with multiple media entries, choose the intended item and its quality; for a playlist, choose an individual entry or the whole list.
@@ -85,12 +89,12 @@ Diagnostic logs are written to `%LOCALAPPDATA%\alt2\logs\alt2.log` (with one rot
 
 - Output folder and global shortcut
 - Simultaneous download count, per-video/per-download speed cap, optional success/failure sounds
-- Theme, accent color, window layout, and shortcut profile
+- Dark/light theme
 - UI language (System default, English, Türkçe)
 - Default video format and quality (Best available or `144p`–`8K`)
 - Audio format, quality target, subtitles, metadata, and thumbnail options
 - Advanced `yt-dlp` arguments (one argument per line)
-- `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional Deno/yt-dlp/FFmpeg installation through WinGet; yt-dlp update checks
+- Consolidated Dependencies & Updates section: `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional installation through WinGet; direct `yt-dlp` update check
 
 ### CLI Prototype
 
