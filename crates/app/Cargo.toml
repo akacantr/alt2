@@ -15,7 +15,8 @@ arboard = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+semver = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
@@ -31,6 +32,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Shell_Common",
     "Win32_Globalization",
     "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
 ] }
 windows = { version = "0.62.2", features = [
     "ApplicationModel_DataTransfer",

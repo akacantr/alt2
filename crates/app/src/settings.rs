@@ -25,6 +25,8 @@ pub(super) struct AppSettings {
     pub(super) layout_mode: String,
     pub(super) shortcut_profiles: Vec<ShortcutProfile>,
     pub(super) active_shortcut_profile: usize,
+    pub(super) launch_at_startup: bool,
+    pub(super) check_updates_on_startup: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,6 +76,8 @@ impl Default for AppSettings {
                 },
             ],
             active_shortcut_profile: 0,
+            launch_at_startup: false,
+            check_updates_on_startup: false,
         }
     }
 }
@@ -96,6 +100,8 @@ pub(super) struct SettingsForm<'a> {
     pub(super) sound_success: i32,
     pub(super) sound_failure: i32,
     pub(super) theme: i32,
+    pub(super) launch_at_startup: bool,
+    pub(super) check_updates_on_startup: bool,
 }
 
 pub(super) fn language_preference_value(index: i32) -> &'static str {
@@ -115,9 +121,7 @@ pub(super) fn language_preference_index(preference: &str) -> i32 {
 }
 
 fn download_concurrency_value(index: i32) -> usize {
-    // Slint exposes the selector's zero-based item index, while persisted
-    // settings store the actual number of concurrent jobs (1 through 5).
-    index.clamp(0, 4) as usize + 1
+    index.clamp(1, 32) as usize
 }
 
 pub(super) fn resolve_language(preference: &str) -> i32 {
@@ -223,10 +227,8 @@ fn normalize_settings(mut settings: AppSettings) -> AppSettings {
         crate::diagnostic_log!("Ayar dosyasındaki dil tercihi geçersiz; sistem dili kullanılacak.");
         settings.language = "auto".into();
     }
-    settings.download_concurrency = settings.download_concurrency.clamp(1, 5);
-    if ![0, 256, 512, 1024, 2048, 5120].contains(&settings.speed_limit_kib) {
-        settings.speed_limit_kib = 0;
-    }
+    settings.download_concurrency = settings.download_concurrency.clamp(1, 32);
+    settings.speed_limit_kib = settings.speed_limit_kib.min(1_048_576);
     if !matches!(settings.theme.as_str(), "dark" | "light") {
         settings.theme = "dark".into();
     }
@@ -394,7 +396,25 @@ pub(super) fn save_settings(ui: &BarWindow, form: SettingsForm<'_>) -> bool {
         sound_success,
         sound_failure,
         theme,
+        launch_at_startup,
+        check_updates_on_startup,
     } = form;
+    if !(1..=32).contains(&download_concurrency) {
+        ui.set_settings_status(localized(
+            ui,
+            "Eşzamanlı indirme sayısı 1 ile 32 arasında olmalı.",
+            "Simultaneous downloads must be between 1 and 32.",
+        ));
+        return false;
+    }
+    if !(0..=1_048_576).contains(&speed_limit) {
+        ui.set_settings_status(localized(
+            ui,
+            "Hız sınırı 0 ile 1.048.576 KiB/sn arasında olmalı (0 = sınırsız).",
+            "Speed limit must be between 0 and 1,048,576 KiB/s (0 = unlimited).",
+        ));
+        return false;
+    }
     let directory = directory.trim();
     if directory.is_empty() {
         ui.set_settings_status(localized(
@@ -514,7 +534,7 @@ pub(super) fn save_settings(ui: &BarWindow, form: SettingsForm<'_>) -> bool {
         shortcut_modifiers,
         language: language_preference_value(language_preference).to_string(),
         download_concurrency: download_concurrency_value(download_concurrency),
-        speed_limit_kib: [0, 256, 512, 1024, 2048, 5120][(speed_limit.max(0) as usize).min(5)],
+        speed_limit_kib: speed_limit.clamp(0, 1_048_576) as u32,
         sound_success: sound_success > 0,
         sound_failure: sound_failure > 0,
         theme: if theme == 1 { "light" } else { "dark" }.into(),
@@ -522,6 +542,8 @@ pub(super) fn save_settings(ui: &BarWindow, form: SettingsForm<'_>) -> bool {
         layout_mode: "auto".into(),
         shortcut_profiles: profiles,
         active_shortcut_profile: 0,
+        launch_at_startup,
+        check_updates_on_startup,
     };
 
     let path = match settings_file_path() {
@@ -597,7 +619,25 @@ pub(super) fn save_settings(ui: &BarWindow, form: SettingsForm<'_>) -> bool {
     with_state(|s| s.settings = settings.clone());
     ui.set_language_preference_index(language_preference_index(&settings.language));
     ui.set_ui_language(resolve_language(&settings.language));
-    ui.set_settings_status(localized(ui, "Ayarlar kaydedildi.", "Settings saved."));
+    let startup_status = crate::startup::sync_registration(settings.launch_at_startup);
+    let startup_error = startup_status.as_ref().err().map(ToString::to_string);
+    with_state(|state| state.startup_registration_error = startup_error.clone());
+    if let Some(error) = startup_error {
+        crate::diagnostic_log!("Windows başlangıç kaydı güncellenemedi: {error}");
+        ui.set_settings_status(
+            format!(
+                "{}: {error}",
+                localized(
+                    ui,
+                    "Ayarlar kaydedildi ancak Windows başlangıç kaydı güncellenemedi",
+                    "Settings saved, but the Windows startup entry could not be updated"
+                )
+            )
+            .into(),
+        );
+    } else {
+        ui.set_settings_status(localized(ui, "Ayarlar kaydedildi.", "Settings saved."));
+    }
     true
 }
 
@@ -730,6 +770,25 @@ mod tests {
         assert_eq!(settings.speed_limit_kib, 0);
         assert!(!settings.sound_success);
         assert_eq!(settings.shortcut_profiles.len(), 3);
+        assert!(!settings.launch_at_startup);
+        assert!(!settings.check_updates_on_startup);
+    }
+
+    #[test]
+    fn startup_preferences_are_opt_in_and_survive_settings_roundtrip() {
+        let defaults = AppSettings::default();
+        assert!(!defaults.launch_at_startup);
+        assert!(!defaults.check_updates_on_startup);
+
+        let settings = AppSettings {
+            launch_at_startup: true,
+            check_updates_on_startup: true,
+            ..defaults
+        };
+        let encoded = serde_json::to_vec(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_slice(&encoded).unwrap();
+        assert!(restored.launch_at_startup);
+        assert!(restored.check_updates_on_startup);
     }
 
     #[test]
@@ -773,12 +832,12 @@ mod tests {
     }
 
     #[test]
-    fn download_concurrency_selector_index_roundtrips_to_the_actual_limit() {
-        assert_eq!(download_concurrency_value(0), 1);
-        assert_eq!(download_concurrency_value(1), 2);
-        assert_eq!(download_concurrency_value(4), 5);
+    fn download_concurrency_text_accepts_user_values_and_bounds_them() {
+        assert_eq!(download_concurrency_value(1), 1);
+        assert_eq!(download_concurrency_value(17), 17);
+        assert_eq!(download_concurrency_value(32), 32);
         assert_eq!(download_concurrency_value(-1), 1);
-        assert_eq!(download_concurrency_value(5), 5);
+        assert_eq!(download_concurrency_value(33), 32);
     }
 
     #[test]

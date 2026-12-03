@@ -756,7 +756,12 @@ impl YtDlp {
     }
 
     pub async fn update(&self) -> Result<String, YtDlpError> {
-        let out = self.command().arg("--update").output().await?;
+        let out = tokio::time::timeout(
+            std::time::Duration::from_secs(90),
+            self.command().arg("--update").kill_on_drop(true).output(),
+        )
+        .await
+        .map_err(|_| YtDlpError::Failed("yt-dlp update timed out after 90 seconds".into()))??;
         let output = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),

@@ -34,8 +34,10 @@
 - **Optional Sound:** Independently enable a small Windows system sound for successful and failed downloads; disabled by default.
 - **Clipboard Assist:** A supported URL copied within the last five seconds is automatically inspected when the bar opens. If alt2 was not running at copy time, Windows clipboard history is checked for that exact URL and its timestamp; this cold-start path requires Windows clipboard history to be enabled. If history is unavailable or disabled, the existing manual Enter workflow is preserved. Clipboard contents are not persisted by alt2.
 - **System Tray:** Access download history, settings, and exit from the tray icon; click a completed item to reveal it in File Explorer.
+- **Windows Startup:** Optionally start Alt2 when the current Windows user signs in. This is off by default and uses a per-user Run entry; no administrator permission is required.
+- **App Updates:** Check the latest stable Alt2 release on GitHub from Settings, or opt into a background check at app launch. The check only reports the available version and release page; it never downloads or installs an update.
 - **Bilingual UI:** English and Turkish interface with automatic system language detection.
-- **Built-in Tool Management:** A consolidated Dependencies & Updates section detects `yt-dlp`, Deno/Node.js, and `FFmpeg`, offers explicit WinGet install actions for missing tools, and provides a direct `yt-dlp` update check.
+- **Built-in Tool Management:** A consolidated Dependencies & Updates section detects `yt-dlp`, Deno/Node.js, and `FFmpeg`, offers explicit WinGet install actions for missing tools, and provides separate `yt-dlp` and Alt2 release checks.
 
 ### Platform & Requirements
 
@@ -85,16 +87,19 @@ cargo run -p alt2-app
 
 Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the user's `Downloads` directory. A portable release EXE does not bundle yt-dlp, Deno/Node, or FFmpeg; install missing tools from Settings when a workflow needs them. Direct HTTP/HTTPS file downloads do not require yt-dlp.
 
+Windows sign-in startup is opt-in and stored per user. If the portable EXE is moved while startup is enabled, launch it once from its new location so Alt2 can update its startup path; disable the option before deleting the executable.
+
 Diagnostic logs are written to `%LOCALAPPDATA%\alt2\logs\alt2.log` (with one rotated backup). URL query strings are redacted before logging.
 
 - Output folder and global shortcut
 - Simultaneous download count, per-video/per-download speed cap, optional success/failure sounds
 - Dark/light theme
+- Optional Windows sign-in startup and optional Alt2 update check on launch (both off by default)
 - UI language (System default, English, Türkçe)
 - Default video format and quality (Best available or `144p`–`8K`)
 - Audio format, quality target, subtitles, metadata, and thumbnail options
 - Advanced `yt-dlp` arguments (one argument per line)
-- Consolidated Dependencies & Updates section: `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional installation through WinGet; direct `yt-dlp` update check
+- Consolidated Dependencies & Updates section: `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional installation through WinGet; `yt-dlp` update and GitHub stable-release checks for Alt2 (no automatic download or installation)
 
 ### CLI Prototype
 

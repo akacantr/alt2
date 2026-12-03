@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn check_engine_updates(ui: &BarWindow, rt: &Handle, yt: &YtDlp) {
+pub(super) fn check_engine_updates(ui: &BarWindow, _rt: &Handle, yt: &YtDlp) {
     if ui.get_mode() == BarMode::Loading || with_state(|s| has_active_downloads(&s.downloads)) {
         ui.set_settings_status(localized(
             ui,
@@ -24,91 +24,378 @@ pub(super) fn check_engine_updates(ui: &BarWindow, rt: &Handle, yt: &YtDlp) {
 
     ui.set_settings_status(localized(
         ui,
-        "yt-dlp güncellemesi denetleniyor...",
-        "Checking for yt-dlp updates...",
+        "Kurulu araçlar için güncellemeler denetleniyor...",
+        "Checking installed tools for updates...",
     ));
     ui.set_engine_operation_in_progress(true);
     let english = ui.get_ui_language() == 1;
     let yt = resolve_ytdlp(yt);
-    if find_tool_binary("yt-dlp").is_none() {
-        with_state(|s| s.engine_operation_in_progress = false);
-        ui.set_engine_operation_in_progress(false);
-        ui.set_settings_status(localized(
-            ui,
-            "Önce yt-dlp'yi yükleyin.",
-            "Install yt-dlp first.",
-        ));
-        return;
-    }
     let weak = ui.as_weak();
-    rt.spawn(async move {
-        let yt_status = match yt.update().await {
-            Ok(output) if output.is_empty() => {
-                if english {
-                    "yt-dlp: update check complete".to_string()
+    // Keep dependency checks off the app's single-worker runtime so active
+    // downloads cannot indefinitely delay this settings operation.
+    let runtime_error_weak = weak.clone();
+    let spawn_error_weak = weak.clone();
+    let check_task = async move {
+        // Run the independent GitHub and WinGet checks together. Previously
+        // yt-dlp's network probe completed before WinGet even started, making
+        // the UI appear frozen for the sum of both timeouts.
+        let (yt_update_available, check) = tokio::join!(
+            async {
+                if find_tool_binary("yt-dlp").is_some() {
+                    check_ytdlp_update(&yt).await
                 } else {
-                    "yt-dlp: güncelleme denetimi tamamlandı".to_string()
+                    Ok(false)
                 }
+            },
+            async {
+                tokio::time::timeout(
+                    Duration::from_secs(20),
+                    Command::new("winget")
+                        .args(["upgrade", "--source", "winget", "--disable-interactivity"])
+                        .creation_flags(0x0800_0000)
+                        .kill_on_drop(true)
+                        .output(),
+                )
+                .await
             }
-            Ok(output) => format!("yt-dlp: {}", short_output(&output)),
-            Err(error) => format!("yt-dlp: {error}"),
-        };
-        let ffmpeg = find_tool_binary("ffmpeg").unwrap_or_else(|| PathBuf::from("ffmpeg"));
-        let ffmpeg_status = match Command::new(ffmpeg)
-            .arg("-version")
-            .creation_flags(0x0800_0000)
-            .output()
-            .await
-        {
-            Ok(output) if output.status.success() => {
-                let version = String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .next()
-                    .unwrap_or(if english {
-                        "version unavailable"
-                    } else {
-                        "sürüm bilgisi yok"
-                    })
-                    .to_string();
-                format!(
-                    "ffmpeg: {version} ({})",
+        );
+        let tracked = [
+            ("Gyan.FFmpeg.Essentials", "FFmpeg"),
+            ("DenoLand.Deno", "Deno"),
+            ("OpenJS.NodeJS.LTS", "Node.js"),
+        ];
+        let (mut available_ids, mut status) = match check {
+            Ok(Ok(output)) if output.status.success() => {
+                let listing = format!(
+                    "{}\n{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                let mut available = supported_updates_from_winget_listing(&listing)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                if matches!(yt_update_available, Ok(true)) {
+                    available.push("yt-dlp.self".to_string());
+                }
+                let labels = tracked
+                    .iter()
+                    .filter(|(id, _)| available.iter().any(|available_id| available_id == id))
+                    .map(|(_, label)| *label)
+                    .chain(
+                        available
+                            .iter()
+                            .filter(|id| id.as_str() == "yt-dlp.self")
+                            .map(|_| "yt-dlp"),
+                    )
+                    .collect::<Vec<_>>();
+                let status = if labels.is_empty() {
                     if english {
-                        "updated externally"
+                        "No updates found for supported tools.".to_string()
                     } else {
-                        "dışarıdan güncellenir"
+                        "Desteklenen araçlar için güncelleme bulunamadı.".to_string()
                     }
-                )
-            }
-            Ok(output) => {
-                let message = String::from_utf8_lossy(&output.stderr);
-                format!(
-                    "{}: {}",
-                    if english {
-                        "Could not read ffmpeg version"
-                    } else {
-                        "ffmpeg sürümü okunamadı"
-                    },
-                    short_output(&message)
-                )
-            }
-            Err(error) => format!(
-                "{}: {error}",
-                if english {
-                    "ffmpeg could not be found or started"
+                } else if english {
+                    format!(
+                        "Updates available: {}. Choose Update to install.",
+                        labels.join(", ")
+                    )
                 } else {
-                    "ffmpeg bulunamadı veya çalıştırılamadı"
-                }
+                    format!(
+                        "Güncelleme mevcut: {}. Kurmak için Güncelle'yi seçin.",
+                        labels.join(", ")
+                    )
+                };
+                let status = match &yt_update_available {
+                    Err(error) => format!("{status} · yt-dlp: {error}"),
+                    _ => status,
+                };
+                (available.join(";"), status)
+            }
+            Ok(Ok(output)) => {
+                let details = short_output(&format!(
+                    "{} {}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                ));
+                (
+                    String::new(),
+                    if details.is_empty() {
+                        format!("WinGet exited with {}", output.status)
+                    } else {
+                        details
+                    },
+                )
+            }
+            Ok(Err(error)) => (
+                String::new(),
+                format!(
+                    "{}: {error}",
+                    if english {
+                        "Could not start WinGet"
+                    } else {
+                        "WinGet başlatılamadı"
+                    }
+                ),
+            ),
+            Err(_) => (
+                String::new(),
+                if english {
+                    "Update check timed out after 20 seconds.".to_string()
+                } else {
+                    "Güncelleme denetimi 20 saniyede zaman aşımına uğradı.".to_string()
+                },
             ),
         };
-        let status = format!("{yt_status} · {ffmpeg_status}");
+        if matches!(yt_update_available, Ok(true))
+            && !available_ids.split(';').any(|id| id == "yt-dlp.self")
+        {
+            if !available_ids.is_empty() {
+                available_ids.push(';');
+            }
+            available_ids.push_str("yt-dlp.self");
+            status.push_str(if english {
+                " · yt-dlp update available"
+            } else {
+                " · yt-dlp güncellemesi mevcut"
+            });
+        }
+        let has_update = |id: &str| available_ids.split(';').any(|value| value == id);
+        let yt_dlp_update = has_update("yt-dlp.self");
+        let ffmpeg_update = has_update("Gyan.FFmpeg.Essentials");
+        let deno_update = has_update("DenoLand.Deno");
+        let node_update = has_update("OpenJS.NodeJS.LTS");
         if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
             with_state(|s| s.engine_operation_in_progress = false);
             ui.set_engine_operation_in_progress(false);
+            ui.set_available_engine_updates(available_ids.into());
+            ui.set_yt_dlp_update_available(yt_dlp_update);
+            ui.set_ffmpeg_update_available(ffmpeg_update);
+            ui.set_deno_update_available(deno_update);
+            ui.set_node_update_available(node_update);
             ui.set_settings_status(status.into());
         }) {
             crate::diagnostic_log!("Güncelleme sonucu arayüze aktarılamadı: {error}");
         }
+    };
+    if let Err(error) = std::thread::Builder::new()
+        .name("alt2-component-update-check".into())
+        .spawn(move || {
+            match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime.block_on(check_task),
+                Err(error) => {
+                    let message = format!("Could not start update checker: {error}");
+                    let _ = runtime_error_weak.upgrade_in_event_loop(move |ui| {
+                        with_state(|state| state.engine_operation_in_progress = false);
+                        ui.set_engine_operation_in_progress(false);
+                        ui.set_settings_status(message.into());
+                    });
+                }
+            }
+        })
+    {
+        with_state(|state| state.engine_operation_in_progress = false);
+        let message = format!("Could not start update checker: {error}");
+        let _ = spawn_error_weak.upgrade_in_event_loop(move |ui| {
+            ui.set_engine_operation_in_progress(false);
+            ui.set_settings_status(message.into());
+        });
+    }
+}
+
+pub(super) fn update_available_engines(
+    ui: &BarWindow,
+    rt: &Handle,
+    yt_base: &YtDlp,
+    package_ids: &str,
+) {
+    if package_ids.trim().is_empty() {
+        ui.set_settings_status(localized(
+            ui,
+            "Önce güncelleme denetimi yapın.",
+            "Check for updates first.",
+        ));
+        return;
+    }
+    if ui.get_mode() == BarMode::Loading || with_state(|s| has_active_downloads(&s.downloads)) {
+        ui.set_settings_status(localized(
+            ui,
+            "Güncellemeden önce devam eden işleri bitirin.",
+            "Finish active work before updating.",
+        ));
+        return;
+    }
+    if with_state(|s| {
+        let running = s.engine_operation_in_progress;
+        s.engine_operation_in_progress = true;
+        running
+    }) {
+        return;
+    }
+    ui.set_engine_operation_in_progress(true);
+    ui.set_settings_status(localized(
+        ui,
+        "Seçilen araçlar güncelleniyor...",
+        "Updating selected tools...",
+    ));
+    let ids = package_ids
+        .split(';')
+        .filter(|id| {
+            matches!(
+                *id,
+                "yt-dlp.self" | "Gyan.FFmpeg.Essentials" | "DenoLand.Deno" | "OpenJS.NodeJS.LTS"
+            )
+        })
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let english = ui.get_ui_language() == 1;
+    let yt_base = yt_base.clone();
+    let weak = ui.as_weak();
+    rt.spawn(async move {
+        let mut results = Vec::new();
+        for id in ids {
+            let result = if id == "yt-dlp.self" {
+                let yt = resolve_ytdlp(&yt_base);
+                match yt.update().await {
+                    Ok(output) => Ok(if output.is_empty() {
+                        "updated".to_string()
+                    } else {
+                        short_output(&output)
+                    }),
+                    Err(error) => Err(error.to_string()),
+                }
+            } else {
+                tokio::time::timeout(
+                    Duration::from_secs(120),
+                    Command::new("winget")
+                        .args([
+                            "upgrade",
+                            "--id",
+                            &id,
+                            "--exact",
+                            "--source",
+                            "winget",
+                            "--accept-source-agreements",
+                            "--accept-package-agreements",
+                            "--silent",
+                            "--disable-interactivity",
+                        ])
+                        .creation_flags(0x0800_0000)
+                        .kill_on_drop(true)
+                        .output(),
+                )
+                .await
+                .map_err(|_| "update timed out".to_string())
+                .and_then(|result| result.map_err(|error| error.to_string()))
+                .and_then(|output| {
+                    if output.status.success() {
+                        Ok(short_output(&String::from_utf8_lossy(&output.stdout)))
+                    } else {
+                        Err(short_output(&format!(
+                            "{} {}",
+                            String::from_utf8_lossy(&output.stdout),
+                            String::from_utf8_lossy(&output.stderr)
+                        )))
+                    }
+                })
+            };
+            let label = match id.as_str() {
+                "yt-dlp.self" => "yt-dlp",
+                "Gyan.FFmpeg.Essentials" => "FFmpeg",
+                "DenoLand.Deno" => "Deno",
+                _ => "Node.js",
+            };
+            results.push(match result {
+                Ok(details) => format!(
+                    "{label}: {}",
+                    if details.is_empty() {
+                        if english {
+                            "updated".to_string()
+                        } else {
+                            "güncellendi".to_string()
+                        }
+                    } else {
+                        details
+                    }
+                ),
+                Err(error) => format!("{label}: {error}"),
+            });
+        }
+        let status = results.join(" · ");
+        if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
+            with_state(|s| s.engine_operation_in_progress = false);
+            ui.set_engine_operation_in_progress(false);
+            ui.set_available_engine_updates(SharedString::default());
+            ui.set_settings_status(status.into());
+            ui.set_yt_dlp_installed(find_tool_binary("yt-dlp").is_some());
+            ui.set_ffmpeg_installed(find_tool_binary("ffmpeg").is_some());
+            let deno_installed = find_tool_binary("deno").is_some();
+            let node_installed = find_tool_binary_on_path("node").is_some();
+            ui.set_deno_installed(deno_installed);
+            ui.set_node_installed(node_installed);
+            ui.set_js_runtime_installed(deno_installed || node_installed);
+            ui.set_yt_dlp_update_available(false);
+            ui.set_ffmpeg_update_available(false);
+            ui.set_deno_update_available(false);
+            ui.set_node_update_available(false);
+        }) {
+            crate::diagnostic_log!("Güncelleme sonucu arayüze aktarılamadı: {error}");
+        }
     });
+}
+
+fn supported_updates_from_winget_listing(listing: &str) -> Vec<&'static str> {
+    const SUPPORTED: [&str; 3] = [
+        "Gyan.FFmpeg.Essentials",
+        "DenoLand.Deno",
+        "OpenJS.NodeJS.LTS",
+    ];
+    let listing = listing.to_ascii_lowercase();
+    SUPPORTED
+        .into_iter()
+        .filter(|package_id| listing.contains(&package_id.to_ascii_lowercase()))
+        .collect()
+}
+
+async fn check_ytdlp_update(yt: &YtDlp) -> Result<bool, String> {
+    let local = tokio::time::timeout(
+        Duration::from_secs(10),
+        Command::new(&yt.bin)
+            .arg("--version")
+            .creation_flags(0x0800_0000)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "local version check timed out".to_string())?
+    .map_err(|error| error.to_string())?;
+    if !local.status.success() {
+        return Err("could not read installed version".to_string());
+    }
+    let installed = String::from_utf8_lossy(&local.stdout).trim().to_string();
+    let response = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("Alt2-Update-Checker")
+        .build()
+        .map_err(|error| error.to_string())?
+        .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?;
+    let release: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    let latest = release["tag_name"]
+        .as_str()
+        .ok_or_else(|| "latest release version was missing".to_string())?;
+    let installed = semver::Version::parse(&installed)
+        .map_err(|_| format!("unrecognized installed version: {installed}"))?;
+    let latest = semver::Version::parse(latest.trim_start_matches('v'))
+        .map_err(|_| "unrecognized latest release version".to_string())?;
+    Ok(latest > installed)
 }
 
 #[derive(Clone, Copy)]
@@ -466,7 +753,7 @@ pub(super) fn short_output(output: &str) -> String {
 mod tests {
     use super::{
         find_named_executable, find_tool_binary_in, find_tool_binary_on_path_in,
-        verify_engine_binary, InstallableEngine,
+        supported_updates_from_winget_listing, verify_engine_binary, InstallableEngine,
     };
     use std::ffi::OsStr;
     use std::fs;
@@ -479,6 +766,16 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("alt2-engine-path-{}-{unique}", std::process::id()))
+    }
+
+    #[test]
+    fn winget_update_check_only_selects_supported_package_ids() {
+        let listing = "Name Id Version Available Source\nFFmpeg Gyan.FFmpeg.Essentials 7.1 7.2 winget\nNode OpenJS.NodeJS.LTS 22.0 22.1 winget\nUnrelated Example.Other 1.0 2.0 winget";
+        assert_eq!(
+            supported_updates_from_winget_listing(listing),
+            vec!["Gyan.FFmpeg.Essentials", "OpenJS.NodeJS.LTS"]
+        );
+        assert!(supported_updates_from_winget_listing("No applicable upgrade found").is_empty());
     }
 
     fn write_pe(path: &Path) {

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_update;
 mod diagnostics;
 mod downloads;
 mod engine;
@@ -7,6 +8,7 @@ mod hotkey;
 mod media_options;
 mod settings;
 mod shell;
+mod startup;
 mod thumbnail;
 mod winutil;
 use downloads::*;
@@ -37,7 +39,15 @@ use tokio::runtime::Handle;
 use tokio::task::JoinSet;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::UI::Shell::{
+    SHBrowseForFolderW, SHGetPathFromIDListEx, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS,
+    BROWSEINFOW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, GetForegroundWindow, SetForegroundWindow,
+};
 
 slint::include_modules!();
 
@@ -68,6 +78,54 @@ const AUDIO_QUALITIES: [&str; 5] = ["0", "320K", "256K", "192K", "128K"];
 const SUBTITLE_OPTIONS: [&str; 3] = ["Kapalı", "Ayrı dosya", "Videoya göm"];
 const INSTANCE_MUTEX_NAME: &str = "Local\\alt2.6C8F3F4A-QUICKBAR";
 
+fn choose_download_directory(english: bool) -> Option<String> {
+    let title = if english {
+        "Choose the folder where Alt2 saves downloads"
+    } else {
+        "Alt2 indirmelerinin kaydedileceği klasörü seçin"
+    };
+    let title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    let owner_title: Vec<u16> = WINDOW_TITLE
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut owner = unsafe { FindWindowW(std::ptr::null(), owner_title.as_ptr()) };
+    if owner.is_null() {
+        owner = unsafe { GetForegroundWindow() };
+    } else {
+        unsafe {
+            SetForegroundWindow(owner);
+        }
+    }
+    let mut display_name = [0u16; 260];
+    let info = BROWSEINFOW {
+        hwndOwner: owner,
+        pidlRoot: std::ptr::null_mut(),
+        pszDisplayName: display_name.as_mut_ptr(),
+        lpszTitle: title.as_ptr(),
+        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
+        lpfn: None,
+        lParam: 0,
+        iImage: 0,
+    };
+    let item = unsafe { SHBrowseForFolderW(&info) };
+    if item.is_null() {
+        return None;
+    }
+    let mut path = vec![0u16; 32_768];
+    let resolved =
+        unsafe { SHGetPathFromIDListEx(item, path.as_mut_ptr(), path.len() as u32, 0) != 0 };
+    unsafe { CoTaskMemFree(item.cast()) };
+    if !resolved {
+        return None;
+    }
+    let end = path
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(path.len());
+    Some(String::from_utf16_lossy(&path[..end]))
+}
+
 struct SingleInstanceGuard(HANDLE);
 
 impl Drop for SingleInstanceGuard {
@@ -79,7 +137,12 @@ impl Drop for SingleInstanceGuard {
 }
 
 fn acquire_single_instance() -> std::io::Result<Option<SingleInstanceGuard>> {
-    acquire_named_mutex(INSTANCE_MUTEX_NAME)
+    #[cfg(debug_assertions)]
+    let mutex_name = std::env::var("ALT2_TEST_INSTANCE_MUTEX")
+        .unwrap_or_else(|_| INSTANCE_MUTEX_NAME.to_string());
+    #[cfg(not(debug_assertions))]
+    let mutex_name = INSTANCE_MUTEX_NAME.to_string();
+    acquire_named_mutex(&mutex_name)
 }
 
 fn acquire_named_mutex(mutex_name: &str) -> std::io::Result<Option<SingleInstanceGuard>> {
@@ -115,6 +178,9 @@ struct AppState {
     next_download_id: u64,
     settings: AppSettings,
     engine_operation_in_progress: bool,
+    app_update_status: String,
+    app_update_in_progress: bool,
+    startup_registration_error: Option<String>,
 }
 
 struct DownloadLimiter {
@@ -126,12 +192,12 @@ impl DownloadLimiter {
     fn new(maximum: usize) -> Self {
         Self {
             active: std::sync::atomic::AtomicUsize::new(0),
-            maximum: std::sync::atomic::AtomicUsize::new(maximum.clamp(1, 5)),
+            maximum: std::sync::atomic::AtomicUsize::new(maximum.clamp(1, 32)),
         }
     }
 
     fn set_maximum(&self, maximum: usize) {
-        self.maximum.store(maximum.clamp(1, 5), Ordering::Release);
+        self.maximum.store(maximum.clamp(1, 32), Ordering::Release);
     }
 }
 
@@ -203,6 +269,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = BarWindow::new()?;
     let tray = DownloadTray::new()?;
     let settings = load_settings();
+    let startup_registration_error = startup::sync_registration(settings.launch_at_startup)
+        .err()
+        .map(|error| {
+            crate::diagnostic_log!("Windows başlangıç kaydı eşitlenemedi: {error}");
+            error.to_string()
+        });
     let download_slots = Arc::new(DownloadLimiter::new(settings.download_concurrency));
     let active_language = resolve_language(&settings.language);
     let active_shortcut = Arc::new(AtomicU32::new(
@@ -212,6 +284,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (download_history, next_download_id) = load_download_history();
     with_state(|s| {
         s.settings = settings.clone();
+        s.startup_registration_error = startup_registration_error;
         s.downloads = download_history;
         s.next_download_id = next_download_id;
         persist_download_history(&s.downloads);
@@ -219,10 +292,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_ui_language(active_language);
     ui.set_language_preference_index(language_preference_index(&settings.language));
     ui.set_download_concurrency_index((settings.download_concurrency as i32 - 1).clamp(0, 4));
-    ui.set_speed_limit_index(speed_limit_index(settings.speed_limit_kib));
+    ui.set_download_concurrency_text(settings.download_concurrency.to_string().into());
+    ui.set_speed_limit_text(settings.speed_limit_kib.to_string().into());
     ui.set_sound_success_index(i32::from(settings.sound_success));
     ui.set_sound_failure_index(i32::from(settings.sound_failure));
     ui.set_theme_index(i32::from(settings.theme == "light"));
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_launch_at_startup(settings.launch_at_startup);
+    ui.set_check_updates_on_startup(settings.check_updates_on_startup);
     ui.set_download_directory(settings.download_directory.into());
     ui.set_preferred_format_index(format_index(&settings.preferred_format));
     ui.set_default_quality_index(quality_index(&settings.default_quality));
@@ -385,6 +462,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    ui.on_choose_download_directory({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                if let Some(path) = choose_download_directory(ui.get_ui_language() == 1) {
+                    ui.set_download_directory(path.into());
+                }
+            }
+        }
+    });
+
     ui.on_settings_saved({
         let weak = ui.as_weak();
         let active_shortcut = Arc::clone(&active_shortcut);
@@ -402,11 +490,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
               shortcut_key,
               shortcut_modifiers,
               language_preference,
-              download_concurrency,
-              speed_limit,
+              _download_concurrency,
+              _speed_limit,
               sound_success,
               sound_failure,
-              theme| {
+              theme,
+              launch_at_startup,
+              check_updates_on_startup,
+              download_concurrency_text,
+              speed_limit_text| {
             if let Some(ui) = weak.upgrade() {
                 if save_settings(
                     &ui,
@@ -423,11 +515,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shortcut_key: shortcut_key.as_str(),
                         shortcut_modifiers,
                         language_preference,
-                        download_concurrency,
-                        speed_limit,
+                        download_concurrency: download_concurrency_text
+                            .parse::<i32>()
+                            .unwrap_or(-1),
+                        speed_limit: speed_limit_text.parse::<i32>().unwrap_or(-1),
                         sound_success,
                         sound_failure,
                         theme,
+                        launch_at_startup,
+                        check_updates_on_startup,
                     },
                 ) {
                     download_slots.set_maximum(with_state(|s| s.settings.download_concurrency));
@@ -577,6 +673,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    ui.on_update_available_engines({
+        let weak = ui.as_weak();
+        let handle = handle.clone();
+        let yt = yt.clone();
+        move |package_ids| {
+            if let Some(ui) = weak.upgrade() {
+                update_available_engines(&ui, &handle, &yt, &package_ids);
+            }
+        }
+    });
+
+    ui.on_check_app_updates({
+        let weak = ui.as_weak();
+        let handle = handle.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                app_update::check_for_app_update(&ui, &handle);
+            }
+        }
+    });
+
     ui.on_install_yt_dlp({
         let weak = ui.as_weak();
         let handle = handle.clone();
@@ -674,6 +791,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let clipboard_monitor =
         spawn_clipboard_capture_monitor(Arc::clone(&clipboard_capture), Arc::clone(&monitor_stop));
+
+    if settings.check_updates_on_startup {
+        app_update::check_for_app_update(&ui, &handle);
+    }
+
+    #[cfg(debug_assertions)]
+    if std::env::var_os("ALT2_TEST_SHOW_SETTINGS").is_some() {
+        show_settings(&ui);
+    }
 
     let event_loop_result = slint::run_event_loop_until_quit();
     monitor_stop.store(true, Ordering::Release);
@@ -783,13 +909,25 @@ fn show_settings(ui: &BarWindow) {
     ui.set_shortcut_recording(false);
     let yt_dlp_installed = find_tool_binary("yt-dlp").is_some();
     let ffmpeg_installed = find_tool_binary("ffmpeg").is_some();
-    let js_runtime_installed =
-        find_tool_binary("deno").is_some() || find_tool_binary_on_path("node").is_some();
+    let deno_installed = find_tool_binary("deno").is_some();
+    let node_installed = find_tool_binary_on_path("node").is_some();
+    let js_runtime_installed = deno_installed || node_installed;
     let engine_operation_in_progress = with_state(|s| s.engine_operation_in_progress);
     ui.set_yt_dlp_installed(yt_dlp_installed);
     ui.set_ffmpeg_installed(ffmpeg_installed);
     ui.set_js_runtime_installed(js_runtime_installed);
+    ui.set_deno_installed(deno_installed);
+    ui.set_node_installed(node_installed);
     ui.set_engine_operation_in_progress(engine_operation_in_progress);
+    ui.set_available_engine_updates(SharedString::default());
+    ui.set_yt_dlp_update_available(false);
+    ui.set_ffmpeg_update_available(false);
+    ui.set_deno_update_available(false);
+    ui.set_node_update_available(false);
+    let (app_update_status, app_update_in_progress) =
+        with_state(|s| (s.app_update_status.clone(), s.app_update_in_progress));
+    ui.set_app_update_status(app_update_status.into());
+    ui.set_app_update_checking(app_update_in_progress);
     ui.set_download_directory(settings.download_directory.into());
     ui.set_preferred_format_index(format_index(&settings.preferred_format));
     ui.set_default_quality_index(quality_index(&settings.default_quality));
@@ -812,7 +950,8 @@ fn show_settings(ui: &BarWindow) {
     ui.set_shortcut_status(SharedString::default());
     ui.set_language_preference_index(language_preference_index(&settings.language));
     ui.set_download_concurrency_index((settings.download_concurrency as i32 - 1).clamp(0, 4));
-    ui.set_speed_limit_index(speed_limit_index(settings.speed_limit_kib));
+    ui.set_download_concurrency_text(settings.download_concurrency.to_string().into());
+    ui.set_speed_limit_text(settings.speed_limit_kib.to_string().into());
     ui.set_sound_success_index(i32::from(settings.sound_success));
     ui.set_sound_failure_index(i32::from(settings.sound_failure));
     ui.set_theme_index(i32::from(settings.theme == "light"));
@@ -821,6 +960,21 @@ fn show_settings(ui: &BarWindow) {
         "Gerekli araçları bu bölümden kontrol edin veya güncelleyin.",
         "Check or update the required tools in this section.",
     ));
+    if let Some(error) = with_state(|s| s.startup_registration_error.clone()) {
+        ui.set_settings_status(
+            format!(
+                "{}: {error}",
+                localized(
+                    ui,
+                    "Windows başlangıç kaydı güncellenemedi",
+                    "Could not update the Windows startup entry"
+                )
+            )
+            .into(),
+        );
+    }
+    ui.set_launch_at_startup(settings.launch_at_startup);
+    ui.set_check_updates_on_startup(settings.check_updates_on_startup);
     place_window(ui, ui.get_bar_height());
 }
 
@@ -2489,13 +2643,6 @@ async fn download_playlist_independent(
     }
     let _ = tokio::fs::remove_file(&manifest_path).await;
     Ok(output_dir.to_path_buf())
-}
-
-fn speed_limit_index(limit_kib: u32) -> i32 {
-    [0, 256, 512, 1024, 2048, 5120]
-        .iter()
-        .position(|candidate| *candidate == limit_kib)
-        .unwrap_or(0) as i32
 }
 
 fn normalize_shortcut_key(key: &str) -> Option<String> {
