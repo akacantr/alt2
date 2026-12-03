@@ -22,7 +22,9 @@ pub enum LinkKind {
 
 const DIRECT_EXTENSIONS: &[&str] = &[
     "zip", "rar", "7z", "tar", "gz", "xz", "iso", "exe", "msi", "dmg", "apk", "pdf", "epub",
-    "docx", "xlsx", "pptx", "jpg", "jpeg", "png", "gif", "webp",
+    "docx", "xlsx", "pptx", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "mp4",
+    "m4v", "mkv", "mov", "webm", "avi", "mpeg", "mpg", "ts", "mp3", "m4a", "aac", "ogg", "opus",
+    "flac", "wav", "wma", "aiff", "srt", "vtt", "ass", "json", "csv", "txt", "xml", "bin",
 ];
 
 pub fn classify(input: &str) -> Option<LinkKind> {
@@ -146,6 +148,18 @@ mod tests {
         assert_eq!(
             classify("https://example.com/dl/setup.EXE"),
             Some(LinkKind::DirectFile)
+        );
+        assert_eq!(
+            classify("https://cdn.example.com/video.mp4?token=abc"),
+            Some(LinkKind::DirectFile)
+        );
+        assert_eq!(
+            classify("https://cdn.example.com/audio.m4a?download=1"),
+            Some(LinkKind::DirectFile)
+        );
+        assert_eq!(
+            classify("https://cdn.example.com/stream.m3u8"),
+            Some(LinkKind::Media)
         );
     }
 

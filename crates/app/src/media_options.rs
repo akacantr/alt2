@@ -28,6 +28,7 @@ pub(super) fn parse_advanced_args(text: &str) -> Result<Vec<String>, String> {
         "--no-progress",
         "--no-playlist",
         "--yes-playlist",
+        "--limit-rate",
     ];
 
     text.lines()
@@ -73,22 +74,32 @@ pub(super) fn configured_ytdlp(base: &YtDlp) -> Result<YtDlp, String> {
     if settings.embed_thumbnail {
         args.push("--embed-thumbnail".into());
     }
+    append_speed_limit_args(&mut args, settings.speed_limit_kib);
 
     let mut configured = resolve_ytdlp(base);
     configured.extra_args = args;
     Ok(configured)
 }
 
+pub(super) fn append_speed_limit_args(args: &mut Vec<String>, speed_limit_kib: u32) {
+    if speed_limit_kib > 0 {
+        args.push("--limit-rate".into());
+        args.push(format!("{speed_limit_kib}K"));
+    }
+}
+
 pub(super) fn apply_preferred_format(option: &mut QualityOption, format: &str) {
-    let Some(index) = option
-        .args
-        .iter()
-        .position(|argument| argument == "--merge-output-format")
-    else {
+    let mut changed = false;
+    for flag in ["--merge-output-format", "--remux-video"] {
+        if let Some(index) = option.args.iter().position(|argument| argument == flag) {
+            if let Some(container) = option.args.get_mut(index + 1) {
+                *container = format.to_ascii_lowercase();
+                changed = true;
+            }
+        }
+    }
+    if !changed {
         return;
-    };
-    if let Some(container) = option.args.get_mut(index + 1) {
-        *container = format.to_ascii_lowercase();
     }
     if option.label.contains("(otomatik)") {
         option.label = format!("En iyi kalite ({format})");
@@ -173,4 +184,20 @@ pub(super) fn selected_format(option: &QualityOption) -> String {
                 .then(|| args[1].to_uppercase())
         })
         .unwrap_or_else(|| "Otomatik".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_speed_limit_args;
+
+    #[test]
+    fn per_download_speed_limit_is_forwarded_to_every_ytdlp_child() {
+        let mut unlimited = Vec::new();
+        append_speed_limit_args(&mut unlimited, 0);
+        assert!(unlimited.is_empty());
+
+        let mut limited = Vec::new();
+        append_speed_limit_args(&mut limited, 1024);
+        assert_eq!(limited, ["--limit-rate", "1024K"]);
+    }
 }

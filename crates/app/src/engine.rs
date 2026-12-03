@@ -106,7 +106,7 @@ pub(super) fn check_engine_updates(ui: &BarWindow, rt: &Handle, yt: &YtDlp) {
             ui.set_engine_operation_in_progress(false);
             ui.set_settings_status(status.into());
         }) {
-            eprintln!("Güncelleme sonucu arayüze aktarılamadı: {error}");
+            crate::diagnostic_log!("Güncelleme sonucu arayüze aktarılamadı: {error}");
         }
     });
 }
@@ -115,6 +115,7 @@ pub(super) fn check_engine_updates(ui: &BarWindow, rt: &Handle, yt: &YtDlp) {
 pub(super) enum InstallableEngine {
     YtDlp,
     Ffmpeg,
+    Deno,
 }
 
 impl InstallableEngine {
@@ -122,6 +123,7 @@ impl InstallableEngine {
         match self {
             Self::YtDlp => "yt-dlp.yt-dlp",
             Self::Ffmpeg => "Gyan.FFmpeg.Essentials",
+            Self::Deno => "DenoLand.Deno",
         }
     }
 
@@ -129,6 +131,7 @@ impl InstallableEngine {
         match self {
             Self::YtDlp => "yt-dlp",
             Self::Ffmpeg => "ffmpeg",
+            Self::Deno => "deno",
         }
     }
 
@@ -136,7 +139,39 @@ impl InstallableEngine {
         match self {
             Self::YtDlp => "yt-dlp",
             Self::Ffmpeg => "FFmpeg",
+            Self::Deno => "Deno",
         }
+    }
+}
+
+async fn verify_engine_binary(engine: InstallableEngine, binary: &Path) -> Result<(), String> {
+    let version_argument = match engine {
+        InstallableEngine::YtDlp | InstallableEngine::Deno => "--version",
+        InstallableEngine::Ffmpeg => "-version",
+    };
+    let output = tokio::time::timeout(
+        Duration::from_secs(15),
+        Command::new(binary)
+            .arg(version_argument)
+            .creation_flags(0x0800_0000)
+            .output(),
+    )
+    .await
+    .map_err(|_| "version check timed out".to_string())?
+    .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let details = short_output(&format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ));
+        Err(if details.is_empty() {
+            format!("process exited with {}", output.status)
+        } else {
+            details
+        })
     }
 }
 
@@ -200,13 +235,18 @@ pub(super) fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEng
 
         let result = match install_result {
             Ok(output) if output.status.success() => {
-                if find_tool_binary(engine.executable()).is_some() {
-                    Ok(())
-                } else {
-                    Err(format!(
+                match find_tool_binary(engine.executable()) {
+                    Some(binary) => match verify_engine_binary(engine, &binary).await {
+                        Ok(()) => Ok(()),
+                        Err(error) => Err(format!(
+                            "{} was found but failed its version check: {error}",
+                            engine.label()
+                        )),
+                    },
+                    None => Err(format!(
                         "{} was installed, but its executable could not be located. Restart alt2 and check again.",
                         engine.label()
-                    ))
+                    )),
                 }
             }
             Ok(output) => {
@@ -229,11 +269,13 @@ pub(super) fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEng
             )),
         };
         if let Err(error) = &result {
-            eprintln!("{error}");
+            crate::diagnostic_log!("{error}");
         }
 
         let ytdlp_installed = find_tool_binary("yt-dlp").is_some();
         let ffmpeg_installed = find_tool_binary("ffmpeg").is_some();
+        let js_runtime_installed =
+            find_tool_binary("deno").is_some() || find_tool_binary_on_path("node").is_some();
         let status = match result {
             Ok(()) if english => format!("{} installed successfully.", engine.label()),
             Ok(()) => format!("{} başarıyla yüklendi.", engine.label()),
@@ -244,9 +286,10 @@ pub(super) fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEng
             ui.set_engine_operation_in_progress(false);
             ui.set_yt_dlp_installed(ytdlp_installed);
             ui.set_ffmpeg_installed(ffmpeg_installed);
+            ui.set_js_runtime_installed(js_runtime_installed);
             ui.set_settings_status(status.into());
         }) {
-            eprintln!("Motor kurulum sonucu arayüze aktarılamadı: {error}");
+            crate::diagnostic_log!("Motor kurulum sonucu arayüze aktarılamadı: {error}");
         }
     });
 }
@@ -257,15 +300,42 @@ pub(super) fn resolve_ytdlp(base: &YtDlp) -> YtDlp {
         resolved.bin = path;
     }
     resolved.ffmpeg = find_tool_binary("ffmpeg");
+    resolved.js_runtime = find_tool_binary("deno");
     resolved
 }
 
 pub(super) fn find_tool_binary(name: &str) -> Option<PathBuf> {
+    find_tool_binary_in(
+        name,
+        std::env::var_os("LOCALAPPDATA").as_deref().map(Path::new),
+        std::env::var_os("USERPROFILE").as_deref().map(Path::new),
+        std::env::var_os("ProgramFiles").as_deref().map(Path::new),
+        std::env::var_os("PATH").as_deref(),
+    )
+}
+
+pub(super) fn find_tool_binary_on_path(name: &str) -> Option<PathBuf> {
+    find_tool_binary_on_path_in(name, std::env::var_os("PATH").as_deref())
+}
+
+fn find_tool_binary_on_path_in(name: &str, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     let executable = format!("{name}.exe");
-    let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    std::env::split_paths(path?)
+        .map(|directory| directory.join(&executable))
+        .find(|candidate| is_pe_executable(candidate))
+}
+
+fn find_tool_binary_in(
+    name: &str,
+    local_app_data: Option<&Path>,
+    user_profile: Option<&Path>,
+    program_files: Option<&Path>,
+    path: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    let executable = format!("{name}.exe");
     let mut search_directories = Vec::new();
 
-    if let Some(local_app_data) = &local_app_data {
+    if let Some(local_app_data) = local_app_data {
         search_directories.push(local_app_data.join("alt2").join("bin"));
         search_directories.push(
             local_app_data
@@ -274,16 +344,32 @@ pub(super) fn find_tool_binary(name: &str) -> Option<PathBuf> {
                 .join("Links"),
         );
     }
-    if let Some(program_files) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
-        search_directories.push(program_files.join("WinGet").join("Links"));
+    if let Some(user_profile) = user_profile {
+        match name {
+            "deno" => search_directories.push(user_profile.join(".deno").join("bin")),
+            "node" => search_directories.push(
+                user_profile
+                    .join("AppData")
+                    .join("Local")
+                    .join("Programs")
+                    .join("nodejs"),
+            ),
+            _ => {}
+        }
     }
-    if let Some(path) = std::env::var_os("PATH") {
-        search_directories.extend(std::env::split_paths(&path));
+    if let Some(program_files) = program_files {
+        search_directories.push(program_files.join("WinGet").join("Links"));
+        if name == "node" {
+            search_directories.push(program_files.join("nodejs"));
+        }
+    }
+    if let Some(path) = path {
+        search_directories.extend(std::env::split_paths(path));
     }
 
     for directory in search_directories {
         let candidate = directory.join(&executable);
-        if candidate.is_file() {
+        if is_pe_executable(&candidate) {
             return Some(candidate);
         }
     }
@@ -291,6 +377,7 @@ pub(super) fn find_tool_binary(name: &str) -> Option<PathBuf> {
     let package_prefix = match name {
         "yt-dlp" => "yt-dlp.yt-dlp_",
         "ffmpeg" => "gyan.ffmpeg.essentials_",
+        "deno" => "denoland.deno_",
         _ => return None,
     };
     let mut package_directories = Vec::new();
@@ -302,7 +389,7 @@ pub(super) fn find_tool_binary(name: &str) -> Option<PathBuf> {
                 .join("Packages"),
         );
     }
-    if let Some(program_files) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
+    if let Some(program_files) = program_files {
         package_directories.push(program_files.join("WinGet").join("Packages"));
     }
     for packages in package_directories {
@@ -326,7 +413,7 @@ pub(super) fn find_named_executable(
     depth: usize,
 ) -> Option<PathBuf> {
     let candidate = root.join(executable);
-    if candidate.is_file() {
+    if is_pe_executable(&candidate) {
         return Some(candidate);
     }
     if depth == 0 {
@@ -342,6 +429,24 @@ pub(super) fn find_named_executable(
     None
 }
 
+fn is_pe_executable(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0_u8; 64];
+    if file.read_exact(&mut header).is_err() || &header[..2] != b"MZ" {
+        return false;
+    }
+    let pe_offset = u32::from_le_bytes(header[0x3c..0x40].try_into().unwrap()) as u64;
+    if file.seek(SeekFrom::Start(pe_offset)).is_err() {
+        return false;
+    }
+    let mut signature = [0_u8; 4];
+    file.read_exact(&mut signature).is_ok() && signature == *b"PE\0\0"
+}
+
 pub(super) fn short_output(output: &str) -> String {
     let mut compact = output
         .lines()
@@ -355,4 +460,106 @@ pub(super) fn short_output(output: &str) -> String {
         compact.push('…');
     }
     compact
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        find_named_executable, find_tool_binary_in, find_tool_binary_on_path_in,
+        verify_engine_binary, InstallableEngine,
+    };
+    use std::ffi::OsStr;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_root() -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("alt2-engine-path-{}-{unique}", std::process::id()))
+    }
+
+    fn write_pe(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut bytes = vec![0_u8; 128];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&64_u32.to_le_bytes());
+        bytes[64..68].copy_from_slice(b"PE\0\0");
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn tool_discovery_ignores_invalid_named_files_and_continues_to_valid_path_entry() {
+        let root = temp_root();
+        let local = root.join("local");
+        let path_dir = root.join("path");
+        let invalid = local.join("alt2/bin/yt-dlp.exe");
+        fs::create_dir_all(invalid.parent().unwrap()).unwrap();
+        fs::write(&invalid, b"not a PE executable").unwrap();
+        let valid = path_dir.join("yt-dlp.exe");
+        write_pe(&valid);
+
+        let path = std::env::join_paths([path_dir.as_path()]).unwrap();
+        assert_eq!(
+            find_tool_binary_in("yt-dlp", Some(&local), None, None, Some(&path)),
+            Some(valid)
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tool_discovery_uses_portable_bin_before_path_and_tolerates_missing_environment_paths() {
+        let root = temp_root();
+        let local = root.join("local");
+        let portable = local.join("alt2/bin/ffmpeg.exe");
+        let path_binary = root.join("path/ffmpeg.exe");
+        write_pe(&portable);
+        write_pe(&path_binary);
+        let path = std::env::join_paths([path_binary.parent().unwrap()]).unwrap();
+
+        assert_eq!(
+            find_tool_binary_in("ffmpeg", Some(&local), None, None, Some(&path)),
+            Some(portable)
+        );
+        assert!(find_tool_binary_in("deno", None, None, None, Some(OsStr::new("<>"))).is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn node_runtime_is_only_reported_when_available_on_the_inherited_path() {
+        let root = temp_root();
+        let profile_only = root.join("profile/AppData/Local/Programs/nodejs/node.exe");
+        let path_node = root.join("path/node.exe");
+        write_pe(&profile_only);
+        write_pe(&path_node);
+
+        let path = std::env::join_paths([path_node.parent().unwrap()]).unwrap();
+        assert!(find_tool_binary_on_path_in("node", None).is_none());
+        assert!(find_tool_binary_on_path_in("node", Some(&path)).is_some());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn package_lookup_rejects_non_executable_files_with_the_expected_name() {
+        let root = temp_root();
+        let nested = root.join("package/bin/ffmpeg.exe");
+        fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        fs::write(&nested, b"a placeholder file").unwrap();
+        assert!(find_named_executable(&root, "ffmpeg.exe", 3).is_none());
+        write_pe(&nested);
+        assert_eq!(find_named_executable(&root, "ffmpeg.exe", 3), Some(nested));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn install_verification_rejects_a_pe_named_binary_that_cannot_run() {
+        let root = temp_root();
+        let binary = root.join("deno.exe");
+        write_pe(&binary);
+        let result = verify_engine_binary(InstallableEngine::Deno, &binary).await;
+        assert!(result.is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
 }

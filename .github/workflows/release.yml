@@ -18,8 +18,22 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check all targets
+        run: cargo check --all-targets --locked
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked --no-fail-fast
+
       - name: Build release binary
-        run: cargo build --release -p alt2-app
+        run: cargo build --release --locked -p alt2-app
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
 
       - name: Rename binary with tag version
         shell: pwsh

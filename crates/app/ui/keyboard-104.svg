@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="460" viewBox="0 0 1400 460" role="img" aria-label="Full-size 104-key US keyboard">
+  <defs>
+    <linearGradient id="case" x2="0" y2="1"><stop stop-color="#343b48"/><stop offset="1" stop-color="#171c25"/></linearGradient>
+    <linearGradient id="key" x2="0" y2="1"><stop stop-color="#596273"/><stop offset="1" stop-color="#303846"/></linearGradient>
+    <style>
+      .cap{fill:url(#key);stroke:#8792a3;stroke-width:2}
+      .legend{fill:#f1f4f8;font:bold 18px 'Segoe UI',sans-serif;text-anchor:middle;dominant-baseline:middle}
+      .small{font-size:14px;fill:#dce3ed}
+      .tiny{font-size:12px;fill:#dce3ed}
+    </style>
+  </defs>
+  <rect x="5" y="5" width="1390" height="450" rx="24" fill="url(#case)" stroke="#596474" stroke-width="4"/>
+  <g class="cap">
+    <!-- Function row -->
+    <rect x="30" y="28" width="58" height="48" rx="6"/>
+    <rect x="128" y="28" width="48" height="48" rx="6"/><rect x="182" y="28" width="48" height="48" rx="6"/><rect x="236" y="28" width="48" height="48" rx="6"/><rect x="290" y="28" width="48" height="48" rx="6"/>
+    <rect x="388" y="28" width="48" height="48" rx="6"/><rect x="442" y="28" width="48" height="48" rx="6"/><rect x="496" y="28" width="48" height="48" rx="6"/><rect x="550" y="28" width="48" height="48" rx="6"/>
+    <rect x="648" y="28" width="48" height="48" rx="6"/><rect x="702" y="28" width="48" height="48" rx="6"/><rect x="756" y="28" width="48" height="48" rx="6"/><rect x="810" y="28" width="48" height="48" rx="6"/>
+    <rect x="900" y="28" width="52" height="48" rx="6"/><rect x="958" y="28" width="52" height="48" rx="6"/><rect x="1016" y="28" width="52" height="48" rx="6"/>
+    <!-- Number row -->
+    <rect x="30" y="104" width="48" height="54" rx="6"/><rect x="84" y="104" width="48" height="54" rx="6"/><rect x="138" y="104" width="48" height="54" rx="6"/><rect x="192" y="104" width="48" height="54" rx="6"/><rect x="246" y="104" width="48" height="54" rx="6"/><rect x="300" y="104" width="48" height="54" rx="6"/><rect x="354" y="104" width="48" height="54" rx="6"/><rect x="408" y="104" width="48" height="54" rx="6"/><rect x="462" y="104" width="48" height="54" rx="6"/><rect x="516" y="104" width="48" height="54" rx="6"/><rect x="570" y="104" width="48" height="54" rx="6"/><rect x="624" y="104" width="48" height="54" rx="6"/><rect x="678" y="104" width="48" height="54" rx="6"/><rect x="732" y="104" width="116" height="54" rx="6"/>
+    <rect x="900" y="104" width="52" height="54" rx="6"/><rect x="958" y="104" width="52" height="54" rx="6"/><rect x="1016" y="104" width="52" height="54" rx="6"/>
+    <rect x="1120" y="104" width="52" height="54" rx="6"/><rect x="1178" y="104" width="52" height="54" rx="6"/><rect x="1236" y="104" width="52" height="54" rx="6"/><rect x="1294" y="104" width="76" height="54" rx="6"/>
+    <!-- QWERTY row -->
+    <rect x="30" y="170" width="72" height="54" rx="6"/><rect x="108" y="170" width="48" height="54" rx="6"/><rect x="162" y="170" width="48" height="54" rx="6"/><rect x="216" y="170" width="48" height="54" rx="6"/><rect x="270" y="170" width="48" height="54" rx="6"/><rect x="324" y="170" width="48" height="54" rx="6"/><rect x="378" y="170" width="48" height="54" rx="6"/><rect x="432" y="170" width="48" height="54" rx="6"/><rect x="486" y="170" width="48" height="54" rx="6"/><rect x="540" y="170" width="48" height="54" rx="6"/><rect x="594" y="170" width="48" height="54" rx="6"/><rect x="648" y="170" width="48" height="54" rx="6"/><rect x="702" y="170" width="48" height="54" rx="6"/><rect x="756" y="170" width="72" height="54" rx="6"/>
+    <rect x="900" y="170" width="52" height="54" rx="6"/><rect x="958" y="170" width="52" height="54" rx="6"/><rect x="1016" y="170" width="52" height="54" rx="6"/>
+    <rect x="1120" y="170" width="52" height="54" rx="6"/><rect x="1178" y="170" width="52" height="54" rx="6"/><rect x="1236" y="170" width="52" height="54" rx="6"/><rect x="1294" y="170" width="76" height="120" rx="6"/>
+    <!-- Home row -->
+    <rect x="30" y="236" width="88" height="54" rx="6"/><rect x="124" y="236" width="48" height="54" rx="6"/><rect x="178" y="236" width="48" height="54" rx="6"/><rect x="232" y="236" width="48" height="54" rx="6"/><rect x="286" y="236" width="48" height="54" rx="6"/><rect x="340" y="236" width="48" height="54" rx="6"/><rect x="394" y="236" width="48" height="54" rx="6"/><rect x="448" y="236" width="48" height="54" rx="6"/><rect x="502" y="236" width="48" height="54" rx="6"/><rect x="556" y="236" width="48" height="54" rx="6"/><rect x="610" y="236" width="48" height="54" rx="6"/><rect x="664" y="236" width="48" height="54" rx="6"/><rect x="718" y="236" width="90" height="54" rx="6"/>
+    <rect x="958" y="236" width="52" height="54" rx="6"/>
+    <rect x="1120" y="236" width="52" height="54" rx="6"/><rect x="1178" y="236" width="52" height="54" rx="6"/><rect x="1236" y="236" width="52" height="54" rx="6"/>
+    <!-- Shift row -->
+    <rect x="30" y="302" width="112" height="54" rx="6"/><rect x="148" y="302" width="48" height="54" rx="6"/><rect x="202" y="302" width="48" height="54" rx="6"/><rect x="256" y="302" width="48" height="54" rx="6"/><rect x="310" y="302" width="48" height="54" rx="6"/><rect x="364" y="302" width="48" height="54" rx="6"/><rect x="418" y="302" width="48" height="54" rx="6"/><rect x="472" y="302" width="48" height="54" rx="6"/><rect x="526" y="302" width="48" height="54" rx="6"/><rect x="580" y="302" width="48" height="54" rx="6"/><rect x="634" y="302" width="48" height="54" rx="6"/><rect x="688" y="302" width="120" height="54" rx="6"/>
+    <rect x="900" y="302" width="52" height="54" rx="6"/><rect x="958" y="302" width="52" height="54" rx="6"/><rect x="1016" y="302" width="52" height="54" rx="6"/>
+    <!-- Bottom row -->
+    <rect x="30" y="368" width="72" height="54" rx="6"/><rect x="108" y="368" width="60" height="54" rx="6"/><rect x="174" y="368" width="60" height="54" rx="6"/><rect x="240" y="368" width="300" height="54" rx="6"/><rect x="546" y="368" width="60" height="54" rx="6"/><rect x="612" y="368" width="60" height="54" rx="6"/><rect x="678" y="368" width="60" height="54" rx="6"/><rect x="744" y="368" width="72" height="54" rx="6"/>
+    <rect x="1120" y="302" width="52" height="54" rx="6"/><rect x="1178" y="302" width="52" height="54" rx="6"/><rect x="1236" y="302" width="52" height="54" rx="6"/><rect x="1294" y="302" width="76" height="120" rx="6"/>
+    <rect x="1120" y="368" width="110" height="54" rx="6"/><rect x="1236" y="368" width="52" height="54" rx="6"/>
+  </g>
+  <g class="legend">
+    <text x="59" y="52">Esc</text><text x="152" y="52">F1</text><text x="206" y="52">F2</text><text x="260" y="52">F3</text><text x="314" y="52">F4</text><text x="412" y="52">F5</text><text x="466" y="52">F6</text><text x="520" y="52">F7</text><text x="574" y="52">F8</text><text x="672" y="52">F9</text><text x="726" y="52">F10</text><text x="780" y="52">F11</text><text x="834" y="52">F12</text>
+    <text class="tiny" x="926" y="52">PrtSc</text><text class="tiny" x="984" y="52">ScrLk</text><text class="tiny" x="1042" y="52">Pause</text>
+    <text x="54" y="131">~</text><text x="108" y="131">1</text><text x="162" y="131">2</text><text x="216" y="131">3</text><text x="270" y="131">4</text><text x="324" y="131">5</text><text x="378" y="131">6</text><text x="432" y="131">7</text><text x="486" y="131">8</text><text x="540" y="131">9</text><text x="594" y="131">0</text><text x="648" y="131">-</text><text x="702" y="131">=</text><text class="small" x="790" y="131">Backspace</text>
+    <text class="small" x="926" y="131">Insert</text><text class="small" x="984" y="131">Home</text><text class="small" x="1042" y="131">PgUp</text><text class="small" x="1146" y="131">Num</text><text x="1204" y="131">/</text><text x="1262" y="131">*</text><text x="1332" y="131">-</text>
+    <text class="small" x="66" y="197">Tab</text><text x="132" y="197">Q</text><text x="186" y="197">W</text><text x="240" y="197">E</text><text x="294" y="197">R</text><text x="348" y="197">T</text><text x="402" y="197">Y</text><text x="456" y="197">U</text><text x="510" y="197">I</text><text x="564" y="197">O</text><text x="618" y="197">P</text><text x="672" y="197">[</text><text x="726" y="197">]</text><text x="792" y="197">\</text>
+    <text class="small" x="926" y="197">Delete</text><text class="small" x="984" y="197">End</text><text class="small" x="1042" y="197">PgDn</text><text x="1146" y="197">7</text><text x="1204" y="197">8</text><text x="1262" y="197">9</text><text x="1332" y="235">+</text>
+    <text class="small" x="74" y="263">Caps</text><text x="148" y="263">A</text><text x="202" y="263">S</text><text x="256" y="263">D</text><text x="310" y="263">F</text><text x="364" y="263">G</text><text x="418" y="263">H</text><text x="472" y="263">J</text><text x="526" y="263">K</text><text x="580" y="263">L</text><text x="634" y="263">;</text><text x="688" y="263">'</text><text class="small" x="763" y="263">Enter</text>
+    <text x="984" y="263">↑</text><text x="1146" y="263">4</text><text x="1204" y="263">5</text><text x="1262" y="263">6</text>
+    <text class="small" x="86" y="329">Shift</text><text x="172" y="329">Z</text><text x="226" y="329">X</text><text x="280" y="329">C</text><text x="334" y="329">V</text><text x="388" y="329">B</text><text x="442" y="329">N</text><text x="496" y="329">M</text><text x="550" y="329">,</text><text x="604" y="329">.</text><text x="658" y="329">/</text><text class="small" x="748" y="329">Shift</text>
+    <text x="926" y="329">←</text><text x="984" y="329">↓</text><text x="1042" y="329">→</text><text x="1146" y="329">1</text><text x="1204" y="329">2</text><text x="1262" y="329">3</text><text class="small" x="1332" y="329">Enter</text>
+    <text class="small" x="66" y="395">Ctrl</text><text class="small" x="138" y="395">Win</text><text class="small" x="204" y="395">Alt</text><text class="small" x="390" y="395">Space</text><text class="small" x="576" y="395">Alt</text><text class="small" x="642" y="395">Win</text><text class="small" x="708" y="395">Menu</text><text class="small" x="780" y="395">Ctrl</text><text x="1175" y="395">0</text><text x="1262" y="395">.</text>
+  </g>
+</svg>

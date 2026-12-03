@@ -1,6 +1,6 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
@@ -11,11 +11,26 @@ pub const MOD_CONTROL: u8 = 1;
 pub const MOD_ALT: u8 = 2;
 pub const MOD_SHIFT: u8 = 4;
 pub const MOD_WIN: u8 = 8;
+pub const MOD_DOUBLE_TAP: u8 = 16;
 pub const DOUBLE_ALT: u32 = 0;
+pub const DISABLED_SHORTCUT: u32 = u32::MAX;
 
 const DOUBLE_TAP_WINDOW: Duration = Duration::from_millis(450);
 const MAX_HOLD: Duration = Duration::from_millis(350);
 const POLL_INTERVAL: Duration = Duration::from_millis(8);
+
+#[derive(Default)]
+struct KeyEdgeDetector {
+    previous_down: bool,
+}
+
+impl KeyEdgeDetector {
+    fn update(&mut self, key_down: bool, modifiers_match: bool) -> bool {
+        let triggered = key_down && !self.previous_down && modifiers_match;
+        self.previous_down = key_down;
+        triggered
+    }
+}
 
 #[derive(Default)]
 struct TapDetector {
@@ -69,52 +84,83 @@ pub fn encode_shortcut(virtual_key: u16, modifiers: u8) -> u32 {
 
 pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
     shortcut: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
     mut on_trigger: F,
-) {
-    thread::spawn(move || {
-        let mut detector = TapDetector::default();
-        let mut current_shortcut = shortcut.load(Ordering::Relaxed);
-        let mut previous_key_down = false;
-        loop {
-            let configured = shortcut.load(Ordering::Relaxed);
-            if configured != current_shortcut {
-                current_shortcut = configured;
-                detector = TapDetector::default();
-                previous_key_down = false;
-            }
+) -> std::io::Result<JoinHandle<()>> {
+    thread::Builder::new()
+        .name("alt2-global-shortcut".into())
+        .spawn(move || {
+            let mut detector = TapDetector::default();
+            let mut current_shortcut = shortcut.load(Ordering::Relaxed);
+            let mut edge_detector = KeyEdgeDetector::default();
+            while !stop.load(Ordering::Acquire) {
+                let configured = shortcut.load(Ordering::Relaxed);
+                if configured != current_shortcut {
+                    current_shortcut = configured;
+                    detector = TapDetector::default();
+                    let virtual_key = (current_shortcut & 0xFFFF) as u16;
+                    edge_detector = KeyEdgeDetector {
+                        previous_down: key_down(virtual_key),
+                    };
+                }
 
-            if current_shortcut == DOUBLE_ALT {
-                let alt_down = key_down(VK_LMENU) || key_down(VK_RMENU);
-                let another_key_down = alt_down && any_other_key_down();
-                if detector.update(alt_down, another_key_down, Instant::now()) {
-                    on_trigger();
+                if current_shortcut == DISABLED_SHORTCUT {
+                    edge_detector = KeyEdgeDetector::default();
+                } else if current_shortcut == DOUBLE_ALT {
+                    let alt_down = key_down(VK_LMENU) || key_down(VK_RMENU);
+                    let another_key_down = alt_down && any_other_key_down();
+                    if detector.update(alt_down, another_key_down, Instant::now()) {
+                        on_trigger();
+                    }
+                } else {
+                    let virtual_key = (current_shortcut & 0xFFFF) as u16;
+                    let modifiers = ((current_shortcut >> 16) & 0x1F) as u8;
+                    let active_modifiers = active_modifiers_excluding(virtual_key);
+                    if modifiers & MOD_DOUBLE_TAP != 0 {
+                        let modifiers_match = active_modifiers == (modifiers & 0x0F);
+                        if detector.update(
+                            key_down(virtual_key),
+                            any_key_down_excluding(virtual_key) || !modifiers_match,
+                            Instant::now(),
+                        ) {
+                            on_trigger();
+                        }
+                    } else if edge_detector.update(
+                        key_down(virtual_key),
+                        active_modifiers == (modifiers & 0x0F),
+                    ) {
+                        on_trigger();
+                    }
                 }
-            } else {
-                let virtual_key = (current_shortcut & 0xFFFF) as u16;
-                let modifiers = ((current_shortcut >> 16) & 0x0F) as u8;
-                let key_is_down = key_down(virtual_key);
-                if key_is_down && !previous_key_down && active_modifiers() == modifiers {
-                    on_trigger();
-                }
-                previous_key_down = key_is_down;
+                thread::sleep(POLL_INTERVAL);
             }
-            thread::sleep(POLL_INTERVAL);
-        }
-    });
+        })
 }
 
-fn active_modifiers() -> u8 {
+fn active_modifiers_excluding(primary_key: u16) -> u8 {
     let mut modifiers = 0;
-    if key_down(VK_LCONTROL) || key_down(VK_RCONTROL) {
+    // Windows commonly reports AltGr as synthetic Left Ctrl + Right Alt.
+    // Do not mistake that synthetic Ctrl state for an extra modifier when
+    // Right Alt itself is the configured primary key.
+    if primary_key != VK_RMENU
+        && ((primary_key != VK_LCONTROL && key_down(VK_LCONTROL))
+            || (primary_key != VK_RCONTROL && key_down(VK_RCONTROL)))
+    {
         modifiers |= MOD_CONTROL;
     }
-    if key_down(VK_LMENU) || key_down(VK_RMENU) {
+    if (primary_key != VK_LMENU && key_down(VK_LMENU))
+        || (primary_key != VK_RMENU && key_down(VK_RMENU))
+    {
         modifiers |= MOD_ALT;
     }
-    if key_down(VK_LSHIFT) || key_down(VK_RSHIFT) {
+    if (primary_key != VK_LSHIFT && key_down(VK_LSHIFT))
+        || (primary_key != VK_RSHIFT && key_down(VK_RSHIFT))
+    {
         modifiers |= MOD_SHIFT;
     }
-    if key_down(VK_LWIN) || key_down(VK_RWIN) {
+    if (primary_key != VK_LWIN && key_down(VK_LWIN))
+        || (primary_key != VK_RWIN && key_down(VK_RWIN))
+    {
         modifiers |= MOD_WIN;
     }
     modifiers
@@ -125,7 +171,13 @@ fn key_down(vk: u16) -> bool {
 }
 
 fn any_other_key_down() -> bool {
-    (1..=0xFE).any(|vk| vk != VK_LMENU && vk != VK_RMENU && vk != VK_MENU && key_down(vk))
+    (7..=0xFE).any(|vk| vk != VK_LMENU && vk != VK_RMENU && vk != VK_MENU && key_down(vk))
+}
+
+fn any_key_down_excluding(primary: u16) -> bool {
+    (7..=0xFE).any(|vk| {
+        vk != primary && !matches!(vk, 0x10..=0x12 | 0x5B..=0x5C | 0xA0..=0xA5) && key_down(vk)
+    })
 }
 
 #[cfg(test)]
@@ -155,5 +207,60 @@ mod tests {
 
         assert!(!detector.update(true, false, start + Duration::from_millis(100)));
         assert!(!detector.update(false, false, start + Duration::from_millis(500)));
+    }
+
+    #[test]
+    fn double_tap_sequence_is_reset_by_an_unmodified_or_interrupted_tap() {
+        let mut detector = TapDetector::default();
+        let start = Instant::now();
+
+        assert!(!tap(&mut detector, start));
+        assert!(!detector.update(true, true, start + Duration::from_millis(100)));
+        assert!(!detector.update(false, false, start + Duration::from_millis(140)));
+        assert!(!tap(&mut detector, start + Duration::from_millis(200)));
+        assert!(tap(&mut detector, start + Duration::from_millis(300)));
+    }
+
+    #[test]
+    fn double_tap_requires_both_presses_to_keep_the_selected_modifiers() {
+        let mut detector = TapDetector::default();
+        let start = Instant::now();
+
+        // First press has the expected modifier held.
+        assert!(!tap(&mut detector, start));
+        // The second press starts without it, so this cannot complete the pair.
+        assert!(!detector.update(true, true, start + Duration::from_millis(100)));
+        assert!(!detector.update(false, false, start + Duration::from_millis(140)));
+        // A fresh pair with the modifier held for both presses succeeds.
+        assert!(!tap(&mut detector, start + Duration::from_millis(200)));
+        assert!(tap(&mut detector, start + Duration::from_millis(300)));
+    }
+
+    #[test]
+    fn key_edge_triggers_once_per_press_and_again_after_release() {
+        let mut detector = KeyEdgeDetector::default();
+        assert!(detector.update(true, true));
+        assert!(!detector.update(true, true));
+        assert!(!detector.update(false, true));
+        assert!(detector.update(true, true));
+    }
+
+    #[test]
+    fn key_edge_does_not_trigger_when_modifiers_do_not_match() {
+        let mut detector = KeyEdgeDetector::default();
+        assert!(!detector.update(true, false));
+        assert!(!detector.update(true, true));
+        assert!(!detector.update(false, true));
+        assert!(detector.update(true, true));
+    }
+
+    #[test]
+    fn shortcut_monitor_stops_and_can_be_joined() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let shortcut = Arc::new(AtomicU32::new(DISABLED_SHORTCUT));
+        let monitor = spawn_shortcut_monitor(shortcut, Arc::clone(&stop), || {}).unwrap();
+
+        stop.store(true, Ordering::Release);
+        assert!(monitor.join().is_ok());
     }
 }

@@ -18,6 +18,13 @@ export component BarWindow inherits Window {
     in-out property <bool> settings-mode: false;
     in-out property <int> ui-language: 0;
     in-out property <int> language-preference-index: 0;
+    in-out property <int> download-concurrency-index: 1;
+    in-out property <int> speed-limit-index: 0;
+    in-out property <int> sound-success-index: 0;
+    in-out property <int> sound-failure-index: 0;
+    in-out property <int> theme-index: 0;
+    in-out property <string> history-query;
+    in-out property <int> history-status-index: 0;
     in-out property <string> link;
     in-out property <string> status;
     in-out property <string> download-directory;
@@ -25,12 +32,24 @@ export component BarWindow inherits Window {
     in-out property <string> advanced-args;
     in-out property <bool> yt-dlp-installed: false;
     in-out property <bool> ffmpeg-installed: false;
+    in-out property <bool> js-runtime-installed: false;
     in-out property <bool> engine-operation-in-progress: false;
     in-out property <string> shortcut-key: "DoubleAlt";
     in-out property <string> shortcut-label: "Alt (çift basış)";
     in-out property <string> shortcut-status;
     in-out property <int> shortcut-modifiers: 0;
     in-out property <bool> shortcut-recording: false;
+    in-out property <bool> shortcut-picker-open: false;
+    in-out property <bool> picker-control: false;
+    in-out property <bool> picker-alt: false;
+    in-out property <bool> picker-shift: false;
+    in-out property <bool> picker-win: false;
+    in-out property <bool> picker-double: false;
+    in-out property <string> picker-key: "K";
+    in-out property <int> picker-modifiers: 0;
+    property <string> picker-original-key;
+    property <string> picker-original-label;
+    property <int> picker-original-modifiers: 0;
     in-out property <int> preferred-format-index: 0;
     in-out property <int> default-quality-index: 0;
     in-out property <int> audio-format-index: 0;
@@ -47,28 +66,57 @@ export component BarWindow inherits Window {
     in-out property <[bool]> download-active;
     in-out property <[bool]> download-completed;
     in-out property <[bool]> download-cancelled;
+    in-out property <[bool]> download-paused;
+    in-out property <[bool]> download-retryable;
 
     property <length> input-height: root.compact || root.history-mode ? 0px : min(max(input.preferred-height, 36px), 200px);
     property <length> status-height: root.compact || root.history-mode || root.status == "" ? 0px : 26px;
     property <length> options-height: !root.compact && !root.history-mode && root.mode == BarMode.options ? min(root.options.length * 34px + 6px, 278px) : 0px;
-    property <length> settings-height: root.settings-mode ? settings-layout.preferred-height : 0px;
-    property <length> downloads-height: root.settings-mode ? 0px : root.history-mode ? (root.download-labels.length == 0 ? 92px : min(root.download-labels.length * 62px, 324px) + 36px) : min(root.download-labels.length * (root.compact ? 18px : 62px), root.compact ? 108px : 360px);
+    property <length> settings-height: root.settings-mode ? min(settings-layout.preferred-height, 1010px) : 0px;
+    property <color> accent-color: #60a5fa;
+    property <color> success-color: root.theme-index == 1 ? #15803d : #4ade80;
+    property <color> danger-color: root.theme-index == 1 ? #dc2626 : #ff7777;
+    property <color> panel-color: root.theme-index == 1 ? #f4f5f7 : #000000f5;
+    property <color> panel-border-color: root.theme-index == 1 ? #c8cbd1 : #444444;
+    property <color> primary-text-color: root.theme-index == 1 ? #17191d : #ffffff;
+    property <color> secondary-text-color: root.theme-index == 1 ? #555b65 : #cccccc;
+    property <color> field-color: root.theme-index == 1 ? #ffffff : #111111;
+    property <color> raised-color: root.theme-index == 1 ? #e7e9ed : #171717;
+    property <color> control-color: root.theme-index == 1 ? #dfe2e7 : #333333;
+    property <color> control-border-color: root.theme-index == 1 ? #b8bec8 : #555555;
+    property <color> hover-color: root.theme-index == 1 ? #d5d9e0 : #ffffff;
+    property <color> hover-text-color: root.theme-index == 1 ? #17191d : #000000;
+    property <color> button-color: root.theme-index == 1 ? #e1e4e9 : #ffffff;
+    property <color> button-text-color: #000000;
+    property <color> shadow-color: #00000090;
+    property <color> row-hover-color: root.theme-index == 1 ? #e8ebf0 : #222222;
+    property <color> selected-color: root.theme-index == 1 ? #dce8f7 : #ffffff;
+    property <color> selected-text-color: #000000;
+    property <color> muted-control-color: root.theme-index == 1 ? #cbd0d8 : #444444;
+    property <length> downloads-height: root.settings-mode ? 0px : root.history-mode ? (root.download-labels.length == 0 ? 110px : min(root.download-labels.length * 70px, 324px) + 72px) : min(root.download-labels.length * (root.compact ? 18px : 70px), root.compact ? 108px : 360px);
     out property <length> bar-height: root.input-height + root.status-height + root.options-height + root.settings-height + root.downloads-height + 48px;
 
     callback submitted(string);
     callback option-chosen(int);
     callback download-clicked(int);
+    callback download-action(int);
+    callback download-cancel(int);
+    callback download-copy-url(int);
+    callback download-open-file(int);
+    callback history-filter-changed();
     callback expand-requested();
     callback text-edited(string);
     callback dismissed();
     callback height-changed(length);
     callback settings-requested();
-    callback settings-saved(string, int, int, int, int, int, int, int, string, string, int, int);
+    callback settings-saved(string, int, int, int, int, int, int, int, string, string, int, int, int, int, int, int, int);
     callback shortcut-captured(string, int);
+    callback shortcut-picker-confirmed(string, int) -> bool;
     callback settings-closed();
     callback check-updates();
     callback install-yt-dlp();
     callback install-ffmpeg();
+    callback install-deno();
 
     changed bar-height => {
         root.height-changed(root.bar-height);
@@ -79,6 +127,8 @@ export component BarWindow inherits Window {
             scope.focus();
         }
     }
+    changed history-query => { root.history-filter-changed(); }
+    changed history-status-index => { root.history-filter-changed(); }
 
     public function focus-input() {
         input.focus();
@@ -93,6 +143,169 @@ export component BarWindow inherits Window {
         }
     }
 
+    function update-picker-modifiers() {
+        root.picker-modifiers = (root.picker-control ? 1 : 0)
+            + (root.picker-alt ? 2 : 0)
+            + (root.picker-shift ? 4 : 0)
+            + (root.picker-win ? 8 : 0)
+            + (root.picker-double ? 16 : 0);
+    }
+
+    function select-picker-key(key: string) {
+        if (key == "") { return; }
+        if (key == "LeftCtrl" || key == "RightCtrl") {
+            root.picker-key = key;
+            root.picker-control = false;
+        } else if (key == "LeftAlt" || key == "RightAlt") {
+            root.picker-key = key;
+            root.picker-alt = false;
+        } else if (key == "LeftShift" || key == "RightShift") {
+            root.picker-key = key;
+            root.picker-shift = false;
+        } else if (key == "LeftWin" || key == "RightWin") {
+            root.picker-key = key;
+            root.picker-win = false;
+        } else {
+            root.picker-key = key;
+        }
+        root.update-picker-modifiers();
+    }
+
+    function keyboard-key-at(x: length, y: length, width: length, height: length) -> string {
+        let px: float = (x / width) * 1400;
+        let py: float = (y / height) * 460;
+
+        // The Up Arrow keycap is x=958..1010, directly above the Down Arrow.
+        if (px >= 958 && px < 1010 && py >= 236 && py < 290) { return "UpArrow"; }
+
+        if (py < 82) {
+            if (px < 100) { return "Escape"; }
+            if (px < 179) { return "F1"; }
+            if (px < 233) { return "F2"; }
+            if (px < 287) { return "F3"; }
+            if (px < 365) { return "F4"; }
+            if (px < 440) { return "F5"; }
+            if (px < 494) { return "F6"; }
+            if (px < 548) { return "F7"; }
+            if (px < 625) { return "F8"; }
+            if (px < 700) { return "F9"; }
+            if (px < 754) { return "F10"; }
+            if (px < 808) { return "F11"; }
+            if (px < 880) { return "F12"; }
+            if (px < 955) { return "PrintScreen"; }
+            if (px < 1013) { return "ScrollLock"; }
+            if (px < 1080) { return "Pause"; }
+            return "";
+        } else if (py < 164) {
+            if (px < 81) { return "Grave"; }
+            if (px < 135) { return "1"; }
+            if (px < 189) { return "2"; }
+            if (px < 243) { return "3"; }
+            if (px < 297) { return "4"; }
+            if (px < 351) { return "5"; }
+            if (px < 405) { return "6"; }
+            if (px < 459) { return "7"; }
+            if (px < 513) { return "8"; }
+            if (px < 567) { return "9"; }
+            if (px < 621) { return "0"; }
+            if (px < 675) { return "Minus"; }
+            if (px < 729) { return "Equal"; }
+            if (px < 870) { return "Backspace"; }
+            if (px < 900) { return ""; }
+            if (px < 955) { return "Insert"; }
+            if (px < 1013) { return "Home"; }
+            if (px < 1080) { return "PageUp"; }
+            if (px < 1120) { return ""; }
+            if (px < 1175) { return "NumLock"; }
+            if (px < 1233) { return "NumpadDivide"; }
+            if (px < 1290) { return "NumpadMultiply"; }
+            return "NumpadSubtract";
+        } else if (py < 230) {
+            if (px < 105) { return "Tab"; }
+            if (px < 159) { return "Q"; }
+            if (px < 213) { return "W"; }
+            if (px < 267) { return "E"; }
+            if (px < 321) { return "R"; }
+            if (px < 375) { return "T"; }
+            if (px < 429) { return "Y"; }
+            if (px < 483) { return "U"; }
+            if (px < 537) { return "I"; }
+            if (px < 591) { return "O"; }
+            if (px < 645) { return "P"; }
+            if (px < 699) { return "LeftBracket"; }
+            if (px < 753) { return "RightBracket"; }
+            if (px < 870) { return "Backslash"; }
+            if (px < 900) { return ""; }
+            if (px < 955) { return "Delete"; }
+            if (px < 1013) { return "End"; }
+            if (px < 1080) { return "PageDown"; }
+            if (px < 1120) { return ""; }
+            if (px < 1175) { return "Numpad7"; }
+            if (px < 1233) { return "Numpad8"; }
+            if (px < 1290) { return "Numpad9"; }
+            return "NumpadAdd";
+        } else if (py < 296) {
+            if (px < 121) { return "CapsLock"; }
+            if (px < 175) { return "A"; }
+            if (px < 229) { return "S"; }
+            if (px < 283) { return "D"; }
+            if (px < 337) { return "F"; }
+            if (px < 391) { return "G"; }
+            if (px < 445) { return "H"; }
+            if (px < 499) { return "J"; }
+            if (px < 553) { return "K"; }
+            if (px < 607) { return "L"; }
+            if (px < 661) { return "Semicolon"; }
+            if (px < 715) { return "Apostrophe"; }
+            if (px < 870) { return "Return"; }
+            if (px < 958) { return ""; }
+            if (px < 1013) { return ""; }
+            if (px < 1120) { return ""; }
+            if (px < 1175) { return "Numpad4"; }
+            if (px < 1233) { return "Numpad5"; }
+            if (px < 1290) { return "Numpad6"; }
+            return "NumpadAdd";
+        } else if (py < 362) {
+            if (px < 145) { return "LeftShift"; }
+            if (px < 199) { return "Z"; }
+            if (px < 253) { return "X"; }
+            if (px < 307) { return "C"; }
+            if (px < 361) { return "V"; }
+            if (px < 415) { return "B"; }
+            if (px < 469) { return "N"; }
+            if (px < 523) { return "M"; }
+            if (px < 577) { return "Comma"; }
+            if (px < 631) { return "Period"; }
+            if (px < 685) { return "Slash"; }
+            if (px < 870) { return "RightShift"; }
+            if (px < 900) { return ""; }
+            if (px < 955) { return "LeftArrow"; }
+            if (px < 1013) { return "DownArrow"; }
+            if (px < 1080) { return "RightArrow"; }
+            if (px < 1120) { return ""; }
+            if (px < 1175) { return "Numpad1"; }
+            if (px < 1233) { return "Numpad2"; }
+            if (px < 1290) { return "Numpad3"; }
+            return "Return";
+        } else if (py < 440) {
+            if (px < 105) { return "LeftCtrl"; }
+            if (px < 171) { return "LeftWin"; }
+            if (px < 237) { return "LeftAlt"; }
+            if (px < 543) { return "Space"; }
+            if (px < 609) { return "RightAlt"; }
+            if (px < 675) { return "RightWin"; }
+            if (px < 741) { return "Menu"; }
+            if (px < 870) { return "RightCtrl"; }
+            if (px < 1120) { return ""; }
+            if (px < 1230) { return "Numpad0"; }
+            if (px < 1236) { return ""; }
+            if (px < 1288) { return "NumpadDecimal"; }
+            if (px < 1294) { return ""; }
+            return "Return";
+        }
+        return "";
+    }
+
     scope := FocusScope {
         compact-expand-area := TouchArea {
             visible: root.compact;
@@ -104,6 +317,14 @@ export component BarWindow inherits Window {
         }
 
         capture-key-pressed(event) => {
+            if (root.shortcut-picker-open && event.text == Key.Escape) {
+                root.shortcut-key = root.picker-original-key;
+                root.shortcut-label = root.picker-original-label;
+                root.shortcut-modifiers = root.picker-original-modifiers;
+                root.shortcut-recording = false;
+                root.shortcut-picker-open = false;
+                return accept;
+            }
             if (root.shortcut-recording) {
                 if (event.text == Key.Escape) {
                     root.shortcut-recording = false;
@@ -112,19 +333,17 @@ export component BarWindow inherits Window {
                         : "Kısayol değiştirme iptal edildi.";
                     return accept;
                 }
-                if (event.text == Key.Control || event.text == Key.Alt
-                    || event.text == Key.Shift || event.text == Key.Meta
-                    || event.text == Key.ControlR || event.text == Key.ShiftR
-                    || event.text == Key.AltGr || event.text == Key.MetaR) {
-                    return accept;
-                }
                 root.shortcut-recording = false;
                 root.shortcut-captured(
                     event.text,
-                    (event.modifiers.control ? 1 : 0)
-                        + (event.modifiers.alt ? 2 : 0)
-                        + (event.modifiers.shift ? 4 : 0)
-                        + (event.modifiers.meta ? 8 : 0)
+                    (event.text == Key.Control || event.text == Key.ControlR
+                        || event.text == Key.Alt || event.text == Key.AltGr
+                        || event.text == Key.Shift || event.text == Key.ShiftR
+                        || event.text == Key.Meta || event.text == Key.MetaR) ? 0 :
+                        (event.modifiers.control ? 1 : 0)
+                            + (event.modifiers.alt ? 2 : 0)
+                            + (event.modifiers.shift ? 4 : 0)
+                            + (event.modifiers.meta ? 8 : 0)
                 );
                 return accept;
             }
@@ -151,6 +370,14 @@ export component BarWindow inherits Window {
                     root.selected = min(root.options.length - 1, root.selected + 1);
                     return accept;
                 }
+                // The options screen is not an editable text field. Consume
+                // otherwise-unhandled keys here instead of letting Windows
+                // produce its default "invalid action" sound.
+                return accept;
+            }
+            if (root.mode == BarMode.loading) {
+                // Ignore keyboard input while the link is being analyzed.
+                return accept;
             }
             return reject;
         }
@@ -166,12 +393,12 @@ export component BarWindow inherits Window {
                 y: 12px;
                 width: parent.width - 24px;
                 height: parent.height - 24px;
-                background: #000000f5;
+                background: root.panel-color;
                 border-radius: 16px;
                 border-width: 1px;
-                border-color: #444444;
+                border-color: root.panel-border-color;
                 drop-shadow-blur: 24px;
-                drop-shadow-color: #00000090;
+                drop-shadow-color: root.shadow-color;
                 drop-shadow-offset-y: 4px;
 
                 VerticalLayout {
@@ -206,8 +433,8 @@ export component BarWindow inherits Window {
                                         single-line: false;
                                         wrap: char-wrap;
                                         font-size: 18px;
-                                        color: #ffffff;
-                                        selection-background-color: #555555;
+                                        color: root.primary-text-color;
+                                        selection-background-color: root.accent-color;
                                         edited => { root.text-edited(self.text); }
                                         cursor-position-changed(pos) => {
                                             if (pos.y + flickable.content-y < 0px) {
@@ -222,7 +449,7 @@ export component BarWindow inherits Window {
                                 Text {
                                     text: root.ui-language == 1 ? "Paste a link and press Enter" : "Linki yapıştır, Enter'a bas";
                                     font-size: 18px;
-                                    color: #aaaaaa;
+                                    color: root.secondary-text-color;
                                     visible: root.link == "";
                                     vertical-alignment: center;
                                 }
@@ -235,7 +462,7 @@ export component BarWindow inherits Window {
                                     width: 36px;
                                     height: 36px;
                                     border-radius: 18px;
-                                    background: send-area.has-hover ? #dddddd : #ffffff;
+                                    background: send-area.has-hover ? root.hover-color : root.button-color;
                                     opacity: (root.mode == BarMode.input || root.mode == BarMode.options) ? 1.0 : 0.4;
                                     animate background { duration: 100ms; }
 
@@ -252,7 +479,7 @@ export component BarWindow inherits Window {
                                         viewbox-width: 16;
                                         viewbox-height: 16;
                                         commands: "M 2 8.5 L 6.5 13 L 14 3.5";
-                                        stroke: #000000;
+                                        stroke: root.button-text-color;
                                         stroke-width: 2.2px;
                                         stroke-line-cap: round;
                                     }
@@ -271,7 +498,7 @@ export component BarWindow inherits Window {
                             width: parent.width;
                             text: root.status;
                             font-size: 13px;
-                            color: #cccccc;
+                            color: root.secondary-text-color;
                             overflow: elide;
                         }
                     }
@@ -297,7 +524,7 @@ export component BarWindow inherits Window {
                                 for opt[i] in root.options : Rectangle {
                                     height: 34px;
                                     border-radius: 8px;
-                                    background: (i == root.selected || option-row-area.has-hover) ? #ffffff : transparent;
+                                    background: (i == root.selected) ? root.selected-color : option-row-area.has-hover ? root.hover-color : transparent;
 
                                     option-row-area := TouchArea {
                                         mouse-cursor: pointer;
@@ -309,10 +536,12 @@ export component BarWindow inherits Window {
 
                                     Text {
                                         x: 12px;
+                                        width: parent.width - 24px;
                                         text: opt;
                                         font-size: 15px;
-                                        color: (i == root.selected || option-row-area.has-hover) ? #000000 : #ffffff;
+                                        color: (i == root.selected || option-row-area.has-hover) ? root.hover-text-color : root.primary-text-color;
                                         vertical-alignment: center;
+                                        overflow: elide;
                                     }
                                 }
                             }
@@ -324,14 +553,22 @@ export component BarWindow inherits Window {
                         visible: root.settings-mode;
                         clip: true;
 
-                        settings-layout := VerticalLayout {
-                            spacing: 6px;
+                        settings-flickable := Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            interactive: settings-layout.preferred-height > self.height;
+                            content-width: self.width;
+                            content-height: settings-layout.preferred-height;
+
+                            settings-layout := VerticalLayout {
+                                width: parent.width;
+                                spacing: 6px;
 
                             Text {
                                 text: root.ui-language == 1 ? "Settings" : "Ayarlar";
                                 height: 24px;
                                 font-size: 19px;
-                                color: #ffffff;
+                                color: root.primary-text-color;
                                 vertical-alignment: center;
                             }
 
@@ -339,7 +576,7 @@ export component BarWindow inherits Window {
                                 text: root.ui-language == 1 ? "Application settings" : "Uygulama ayarları";
                                 height: 20px;
                                 font-size: 15px;
-                                color: #ffffff;
+                                color: root.primary-text-color;
                                 vertical-alignment: center;
                             }
 
@@ -347,16 +584,16 @@ export component BarWindow inherits Window {
                                 text: root.ui-language == 1 ? "Download location" : "İndirme konumu";
                                 height: 18px;
                                 font-size: 12px;
-                                color: #cccccc;
+                                color: root.secondary-text-color;
                                 vertical-alignment: center;
                             }
 
                             Rectangle {
                                 height: 34px;
                                 border-radius: 8px;
-                                background: #111111;
+                                background: root.field-color;
                                 border-width: 1px;
-                                border-color: #555555;
+                                border-color: root.control-border-color;
 
                                 TextInput {
                                     x: 10px;
@@ -365,10 +602,77 @@ export component BarWindow inherits Window {
                                     height: parent.height;
                                     text <=> root.download-directory;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                     single-line: true;
                                 }
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Simultaneous download jobs" : "Eşzamanlı indirme işi sayısı";
+                                height: 18px;
+                                font-size: 12px;
+                                color: root.secondary-text-color;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                width: 180px;
+                                model: ["1", "2", "3", "4", "5"];
+                                current-index <=> root.download-concurrency-index;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Speed limit (per download)" : "Hız sınırı (indirme başına)";
+                                height: 18px;
+                                font-size: 12px;
+                                color: root.secondary-text-color;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                width: 220px;
+                                model: root.ui-language == 1
+                                    ? ["Unlimited", "256 KiB/s", "512 KiB/s", "1 MiB/s", "2 MiB/s", "5 MiB/s"]
+                                    : ["Sınırsız", "256 KiB/sn", "512 KiB/sn", "1 MiB/sn", "2 MiB/sn", "5 MiB/sn"];
+                                current-index <=> root.speed-limit-index;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Sound after successful download" : "İndirme başarılı olduğunda ses";
+                                height: 18px;
+                                font-size: 12px;
+                                color: root.secondary-text-color;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                width: 150px;
+                                model: root.ui-language == 1 ? ["Off", "On"] : ["Kapalı", "Açık"];
+                                current-index <=> root.sound-success-index;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Sound after failed download" : "İndirme başarısız olduğunda ses";
+                                height: 18px;
+                                font-size: 12px;
+                                color: root.secondary-text-color;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                width: 150px;
+                                model: root.ui-language == 1 ? ["Off", "On"] : ["Kapalı", "Açık"];
+                                current-index <=> root.sound-failure-index;
+                            }
+
+                            Text {
+                                text: root.ui-language == 1 ? "Theme" : "Tema";
+                                height: 18px;
+                                font-size: 12px;
+                                color: root.secondary-text-color;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                width: 180px;
+                                model: root.ui-language == 1 ? ["Dark", "Light"] : ["Koyu", "Açık"];
+                                current-index <=> root.theme-index;
                             }
 
                             HorizontalLayout {
@@ -377,7 +681,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Global shortcut" : "Genel kısayol";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 HorizontalLayout {
@@ -386,19 +690,31 @@ export component BarWindow inherits Window {
                                         width: 160px;
                                         height: 32px;
                                         border-radius: 6px;
-                                        background: shortcut-area.has-hover ? #dddddd : #ffffff;
+                                        background: shortcut-area.has-hover ? root.hover-color : root.button-color;
                                         shortcut-area := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => {
-                                                root.shortcut-recording = true;
-                                                root.shortcut-status = root.ui-language == 1 ? "Press shortcut keys (Esc cancels)." : "Kısayol tuşlarına basın (Esc iptal eder).";
+                                                root.shortcut-picker-open = true;
+                                                root.shortcut-recording = false;
+                                                root.picker-original-key = root.shortcut-key;
+                                                root.picker-original-label = root.shortcut-label;
+                                                root.picker-original-modifiers = root.shortcut-modifiers;
+                                                root.picker-key = root.shortcut-key == "Disabled" ? "K" : root.shortcut-key;
+                                                root.picker-control = Math.mod(root.shortcut-modifiers, 2) == 1;
+                                                root.picker-alt = Math.mod(Math.floor(root.shortcut-modifiers / 2), 2) == 1;
+                                                root.picker-shift = Math.mod(Math.floor(root.shortcut-modifiers / 4), 2) == 1;
+                                                root.picker-win = Math.mod(Math.floor(root.shortcut-modifiers / 8), 2) == 1;
+                                                root.picker-double = root.shortcut-key == "DoubleAlt"
+                                                    || Math.mod(Math.floor(root.shortcut-modifiers / 16), 2) == 1;
+                                                root.update-picker-modifiers();
+                                                settings-flickable.content-y = 0px;
                                                 scope.focus();
                                             }
                                         }
                                         Text {
-                                            text: root.shortcut-recording ? (root.ui-language == 1 ? "Press keys..." : "Tuşlara basın...") : root.shortcut-label;
+                                            text: root.shortcut-recording ? (root.ui-language == 1 ? "Press a key..." : "Bir tuşa basın...") : root.shortcut-label;
                                             font-size: 12px;
-                                            color: #000000;
+                                            color: root.button-text-color;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -407,7 +723,7 @@ export component BarWindow inherits Window {
                                         width: 92px;
                                         height: 32px;
                                         border-radius: 6px;
-                                        background: reset-shortcut-area.has-hover ? #dddddd : #ffffff;
+                                        background: reset-shortcut-area.has-hover ? root.hover-color : root.button-color;
                                         reset-shortcut-area := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => {
@@ -421,7 +737,30 @@ export component BarWindow inherits Window {
                                         Text {
                                             text: root.ui-language == 1 ? "Default" : "Varsayılan";
                                             font-size: 11px;
-                                            color: #000000;
+                                            color: root.button-text-color;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 76px;
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        background: clear-shortcut-area.has-hover ? root.hover-color : root.button-color;
+                                        clear-shortcut-area := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.shortcut-recording = false;
+                                                root.shortcut-key = "Disabled";
+                                                root.shortcut-modifiers = 0;
+                                                root.shortcut-label = root.ui-language == 1 ? "Disabled" : "Kapalı";
+                                                root.shortcut-status = root.ui-language == 1 ? "Shortcut disabled; remember to save." : "Kısayol kapatıldı; kaydetmeyi unutmayın.";
+                                            }
+                                        }
+                                        Text {
+                                            text: root.ui-language == 1 ? "Clear" : "Temizle";
+                                            font-size: 11px;
+                                            color: root.button-text-color;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -430,13 +769,15 @@ export component BarWindow inherits Window {
                             }
 
                             Text {
-                                height: 28px;
+                                height: 34px;
                                 text: root.shortcut-status;
                                 font-size: 11px;
-                                color: #cccccc;
+                                color: root.secondary-text-color;
                                 wrap: word-wrap;
                                 vertical-alignment: center;
                             }
+
+
 
                             HorizontalLayout {
                                 height: 34px;
@@ -444,7 +785,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Language" : "Dil";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -456,79 +797,80 @@ export component BarWindow inherits Window {
                                 }
                             }
 
-                            Text {
-                                text: root.ui-language == 1 ? "yt-dlp settings" : "yt-dlp ayarları";
-                                height: 20px;
-                                font-size: 15px;
-                                color: #ffffff;
-                                vertical-alignment: center;
-                            }
-
-                            Text {
-                                text: root.ui-language == 1 ? "Download engines" : "İndirme motorları";
-                                height: 18px;
-                                font-size: 12px;
-                                color: #cccccc;
-                                vertical-alignment: center;
-                            }
-
-                            HorizontalLayout {
-                                height: 30px;
-                                Text {
-                                    text: root.yt-dlp-installed
-                                        ? "✓ yt-dlp"
-                                        : (root.ui-language == 1 ? "yt-dlp not found" : "yt-dlp bulunamadı");
-                                    horizontal-stretch: 1;
-                                    font-size: 12px;
-                                    color: root.yt-dlp-installed ? #70c795 : #ffffff;
-                                    vertical-alignment: center;
-                                }
-                                if (!root.yt-dlp-installed) : Rectangle {
-                                    width: 100px;
-                                    height: 28px;
-                                    border-radius: 7px;
-                                    background: install-yt-dlp-area.has-hover ? #dddddd : #ffffff;
-                                    install-yt-dlp-area := TouchArea {
-                                        enabled: !root.engine-operation-in-progress;
-                                        mouse-cursor: pointer;
-                                        clicked => { root.install-yt-dlp(); }
-                                    }
+                            Rectangle {
+                                height: 174px;
+                                background: root.raised-color;
+                                border-radius: 9px;
+                                border-width: 1px;
+                                border-color: root.control-border-color;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 3px;
                                     Text {
-                                        text: root.ui-language == 1 ? "Install" : "Yükle";
-                                        font-size: 11px;
-                                        color: #000000;
-                                        horizontal-alignment: center;
+                                        height: 18px;
+                                        text: root.ui-language == 1 ? "Dependencies & updates" : "Bağımlılıklar ve güncellemeler";
+                                        font-size: 13px;
+                                        color: root.primary-text-color;
                                         vertical-alignment: center;
                                     }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                height: 30px;
-                                Text {
-                                    text: root.ffmpeg-installed
-                                        ? "✓ FFmpeg"
-                                        : (root.ui-language == 1 ? "FFmpeg not found" : "FFmpeg bulunamadı");
-                                    horizontal-stretch: 1;
-                                    font-size: 12px;
-                                    color: root.ffmpeg-installed ? #70c795 : #ffffff;
-                                    vertical-alignment: center;
-                                }
-                                if (!root.ffmpeg-installed) : Rectangle {
-                                    width: 100px;
-                                    height: 28px;
-                                    border-radius: 7px;
-                                    background: install-ffmpeg-area.has-hover ? #dddddd : #ffffff;
-                                    install-ffmpeg-area := TouchArea {
-                                        enabled: !root.engine-operation-in-progress;
-                                        mouse-cursor: pointer;
-                                        clicked => { root.install-ffmpeg(); }
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        Text {
+                                            text: root.yt-dlp-installed ? "✓ yt-dlp" : (root.ui-language == 1 ? "yt-dlp not found" : "yt-dlp bulunamadı");
+                                            horizontal-stretch: 1;
+                                            font-size: 12px;
+                                            color: root.yt-dlp-installed ? root.success-color : root.primary-text-color;
+                                            vertical-alignment: center;
+                                        }
+                                        if (!root.yt-dlp-installed) : Rectangle {
+                                            width: 78px; height: 26px; border-radius: 6px;
+                                            background: install-yt-dlp-area.has-hover ? root.hover-color : root.button-color;
+                                            install-yt-dlp-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-yt-dlp(); } }
+                                            Text { text: root.ui-language == 1 ? "Install" : "Yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                        Rectangle {
+                                            width: 122px; height: 26px; border-radius: 6px;
+                                            background: update-area.has-hover ? root.hover-color : root.button-color;
+                                            update-area := TouchArea { enabled: !root.engine-operation-in-progress && root.yt-dlp-installed; mouse-cursor: pointer; clicked => { root.check-updates(); } }
+                                            Text { text: root.engine-operation-in-progress ? (root.ui-language == 1 ? "Working..." : "İşleniyor...") : (root.ui-language == 1 ? "Check / update" : "Güncelleme denetle"); color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        Text {
+                                            text: root.ffmpeg-installed ? "✓ FFmpeg" : (root.ui-language == 1 ? "FFmpeg not found" : "FFmpeg bulunamadı");
+                                            horizontal-stretch: 1; font-size: 12px;
+                                            color: root.ffmpeg-installed ? root.success-color : root.primary-text-color;
+                                            vertical-alignment: center;
+                                        }
+                                        if (!root.ffmpeg-installed) : Rectangle {
+                                            width: 78px; height: 26px; border-radius: 6px;
+                                            background: install-ffmpeg-area.has-hover ? root.hover-color : root.button-color;
+                                            install-ffmpeg-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-ffmpeg(); } }
+                                            Text { text: root.ui-language == 1 ? "Install" : "Yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        Text {
+                                            text: root.js-runtime-installed ? "✓ JavaScript runtime (Deno / Node.js)" : (root.ui-language == 1 ? "JavaScript runtime missing (YouTube)" : "JavaScript çalışma ortamı eksik (YouTube)");
+                                            horizontal-stretch: 1; font-size: 11px;
+                                            color: root.js-runtime-installed ? root.success-color : root.primary-text-color;
+                                            vertical-alignment: center;
+                                        }
+                                        if (!root.js-runtime-installed) : Rectangle {
+                                            width: 78px; height: 26px; border-radius: 6px;
+                                            background: install-deno-area.has-hover ? root.hover-color : root.button-color;
+                                            install-deno-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-deno(); } }
+                                            Text { text: root.ui-language == 1 ? "Install Deno" : "Deno yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
                                     }
                                     Text {
-                                        text: root.ui-language == 1 ? "Install" : "Yükle";
-                                        font-size: 11px;
-                                        color: #000000;
-                                        horizontal-alignment: center;
+                                        height: 32px;
+                                        text: root.settings-status;
+                                        font-size: 10px;
+                                        color: root.secondary-text-color;
+                                        wrap: word-wrap;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -540,7 +882,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Default video format" : "Varsayılan video biçimi";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -558,7 +900,7 @@ export component BarWindow inherits Window {
                                         : "Varsayılan video kalitesi / türü";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -576,7 +918,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Default audio format" : "Varsayılan ses biçimi";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -592,7 +934,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Default audio quality" : "Varsayılan ses kalitesi";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -610,7 +952,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Subtitles" : "Altyazı";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -628,7 +970,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Embed metadata" : "Videoya metadata ekle";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -644,7 +986,7 @@ export component BarWindow inherits Window {
                                     text: root.ui-language == 1 ? "Embed thumbnail" : "Thumbnail'ı dosyaya ekle";
                                     horizontal-stretch: 1;
                                     font-size: 13px;
-                                    color: #ffffff;
+                                    color: root.primary-text-color;
                                     vertical-alignment: center;
                                 }
                                 ComboBox {
@@ -660,16 +1002,16 @@ export component BarWindow inherits Window {
                                     : "Gelişmiş yt-dlp seçenekleri (her satıra bir argüman)";
                                 height: 18px;
                                 font-size: 12px;
-                                color: #ffffff;
+                                color: root.primary-text-color;
                                 vertical-alignment: center;
                             }
 
                             Rectangle {
                                 height: 96px;
                                 border-radius: 8px;
-                                background: #111111;
+                                background: root.field-color;
                                 border-width: 1px;
-                                border-color: #555555;
+                                border-color: root.control-border-color;
 
                                 TextInput {
                                     x: 10px;
@@ -678,8 +1020,8 @@ export component BarWindow inherits Window {
                                     height: parent.height - 12px;
                                     text <=> root.advanced-args;
                                     font-size: 12px;
-                                    color: #ffffff;
-                                    selection-background-color: #555555;
+                                    color: root.primary-text-color;
+                                    selection-background-color: root.accent-color;
                                     single-line: false;
                                     wrap: word-wrap;
                                 }
@@ -691,45 +1033,7 @@ export component BarWindow inherits Window {
                                     : "Örnek: --cookies ardından bir sonraki satıra cookies.txt yolu. Uygulama çıktı ve ilerleme argümanlarını kendisi yönetir.";
                                 height: 26px;
                                 font-size: 10px;
-                                color: #cccccc;
-                                wrap: word-wrap;
-                                vertical-alignment: center;
-                            }
-
-                            HorizontalLayout {
-                                height: 34px;
-                                Text {
-                                    text: root.ui-language == 1 ? "yt-dlp: check and apply updates" : "yt-dlp: güncellemeyi denetle ve uygula";
-                                    horizontal-stretch: 1;
-                                    font-size: 11px;
-                                    color: #ffffff;
-                                    vertical-alignment: center;
-                                }
-                                Rectangle {
-                                    width: 132px;
-                                    height: 30px;
-                                    border-radius: 8px;
-                                    background: update-area.has-hover ? #dddddd : #ffffff;
-                                    update-area := TouchArea {
-                                        enabled: !root.engine-operation-in-progress;
-                                        mouse-cursor: pointer;
-                                        clicked => { root.check-updates(); }
-                                    }
-                                    Text {
-                                        text: root.ui-language == 1 ? "Check / update" : "Denetle / güncelle";
-                                        font-size: 11px;
-                                        color: #000000;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-
-                            Text {
-                                height: 42px;
-                                text: root.settings-status;
-                                font-size: 11px;
-                                color: #cccccc;
+                                color: root.secondary-text-color;
                                 wrap: word-wrap;
                                 vertical-alignment: center;
                             }
@@ -743,7 +1047,7 @@ export component BarWindow inherits Window {
                                     width: 100px;
                                     height: 32px;
                                     border-radius: 8px;
-                                    background: save-settings-area.has-hover ? #dddddd : #ffffff;
+                                    background: save-settings-area.has-hover ? root.hover-color : root.button-color;
                                     save-settings-area := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => {
@@ -759,14 +1063,19 @@ export component BarWindow inherits Window {
                                                 root.advanced-args,
                                                 root.shortcut-key,
                                                 root.shortcut-modifiers,
-                                                root.language-preference-index
+                                                root.language-preference-index,
+                                                root.download-concurrency-index,
+                                                root.speed-limit-index,
+                                                root.sound-success-index,
+                                                root.sound-failure-index,
+                                                root.theme-index
                                             );
                                         }
                                     }
                                     Text {
                                         text: root.ui-language == 1 ? "Save" : "Kaydet";
                                         font-size: 13px;
-                                        color: #000000;
+                                        color: root.button-text-color;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
@@ -776,7 +1085,7 @@ export component BarWindow inherits Window {
                                     width: 120px;
                                     height: 32px;
                                     border-radius: 8px;
-                                    background: close-settings-area.has-hover ? #dddddd : #ffffff;
+                                    background: close-settings-area.has-hover ? root.hover-color : root.button-color;
                                     close-settings-area := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => { root.settings-closed(); }
@@ -784,11 +1093,12 @@ export component BarWindow inherits Window {
                                     Text {
                                         text: root.ui-language == 1 ? "Back to history" : "Geçmişe dön";
                                         font-size: 12px;
-                                        color: #000000;
+                                        color: root.button-text-color;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -798,25 +1108,52 @@ export component BarWindow inherits Window {
                         visible: root.downloads-height > 0px;
                         clip: true;
 
-                        Rectangle {
-                            x: parent.width - 44px;
+                        if (root.history-mode) : HorizontalLayout {
+                            x: 0px;
                             y: 0px;
-                            width: 36px;
-                            height: 30px;
-                            border-radius: 8px;
-                            background: history-settings-area.has-hover ? #dddddd : #ffffff;
-                            visible: root.history-mode;
-                            history-settings-area := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.settings-requested(); }
+                            width: parent.width;
+                            height: 32px;
+                            spacing: 6px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: root.row-hover-color;
+                                border-radius: 6px;
+                                TextInput {
+                                    x: 8px;
+                                    y: 0px;
+                                    width: parent.width - 16px;
+                                    height: parent.height;
+                                    text <=> root.history-query;
+                                    font-size: 11px;
+                                    color: root.primary-text-color;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                }
                             }
-                            Image {
-                                x: (parent.width - 18px) / 2;
-                                y: (parent.height - 18px) / 2;
-                                width: 18px;
-                                height: 18px;
-                                source: @image-url("settings.svg");
-                                image-fit: contain;
+                            ComboBox {
+                                width: 132px;
+                                model: root.ui-language == 1
+                                    ? ["All", "Active", "Completed", "Failed"]
+                                    : ["Tümü", "Etkin", "Tamamlandı", "Başarısız"];
+                                current-index <=> root.history-status-index;
+                            }
+                            Rectangle {
+                                width: 32px;
+                                height: 30px;
+                                border-radius: 8px;
+                                background: history-settings-area.has-hover ? root.hover-color : root.button-color;
+                                history-settings-area := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.settings-requested(); }
+                                }
+                                Image {
+                                    x: (parent.width - 18px) / 2;
+                                    y: (parent.height - 18px) / 2;
+                                    width: 18px;
+                                    height: 18px;
+                                    source: @image-url("settings.svg");
+                                    image-fit: contain;
+                                }
                             }
                         }
 
@@ -825,96 +1162,131 @@ export component BarWindow inherits Window {
                             height: parent.height - self.y;
                             interactive: true;
                             content-width: self.width;
-                            content-height: root.download-labels.length * (root.compact ? 18px : 62px);
+                            content-height: root.download-labels.length * (root.compact ? 18px : 70px);
 
                             VerticalLayout {
                                 width: parent.width;
-                                height: root.download-labels.length * (root.compact ? 18px : 62px);
+                                height: root.download-labels.length * (root.compact ? 18px : 70px);
                                 spacing: 2px;
 
                                 for label[i] in root.download-labels : Rectangle {
                                     width: parent.width;
-                                    height: root.compact ? 16px : 60px;
+                                    height: root.compact ? 16px : 68px;
                                     border-radius: 8px;
-                                    background: download-row-area.has-hover ? #222222 : transparent;
+                                    background: download-row-area.has-hover ? root.row-hover-color : transparent;
 
                                     download-row-area := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => { root.download-clicked(i); }
                                     }
 
-                                    Rectangle {
-                                        x: 8px;
-                                        y: 4px;
-                                        width: 72px;
-                                        height: 42px;
-                                        border-radius: 6px;
-                                        background: #111111;
-                                        clip: true;
-                                        visible: !root.compact && root.download-thumbnails[i].width > 0;
-
-                                        Image {
-                                            source: root.download-thumbnails[i];
-                                            width: parent.width;
-                                            height: parent.height;
-                                            image-fit: cover;
+                                    if (root.compact) : HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        alignment: center;
+                                        Text {
+                                            text: label;
+                                            font-size: 10px;
+                                            color: root.download-completed[i] ? root.success-color : root.primary-text-color;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                        Text {
+                                            width: 14px;
+                                            text: "✓";
+                                            font-size: 12px;
+                                            color: root.success-color;
+                                            horizontal-alignment: center;
+                                            visible: root.download-completed[i];
                                         }
                                     }
-
-                                    Rectangle {
-                                        x: root.compact ? 14px : 8px;
-                                        y: root.compact ? 5px : 52px;
-                                        width: parent.width - (root.compact ? 28px : 16px);
-                                        height: root.compact ? 6px : 4px;
-                                        border-radius: 2px;
-                                        background: root.download-cancelled[i] ? #737381 : #333333;
+                                    if (!root.compact) : HorizontalLayout {
+                                        padding: 8px;
+                                        spacing: 8px;
+                                        alignment: center;
 
                                         Rectangle {
-                                            width: root.download-progresses[i] > 0
-                                                ? max(3px, parent.width * root.download-progresses[i])
-                                                : 0px;
-                                            height: parent.height;
-                                            border-radius: 2px;
-                                            background: root.download-cancelled[i] ? #737381 : root.download-completed[i] ? #70c795 : #ffffff;
-                                            animate width { duration: 150ms; }
+                                            width: 72px;
+                                            height: 46px;
+                                            border-radius: 6px;
+                                            background: root.download-thumbnails[i].width > 0 ? root.field-color : root.raised-color;
+                                            clip: true;
+                                            Image {
+                                                source: root.download-thumbnails[i];
+                                                width: parent.width;
+                                                height: parent.height;
+                                                image-fit: cover;
+                                                visible: root.download-thumbnails[i].width > 0;
+                                            }
                                         }
-                                    }
 
-                                    Text {
-                                        x: root.compact ? 14px : root.download-thumbnails[i].width > 0 ? 88px : 8px;
-                                        y: root.compact ? 0px : 2px;
-                                        width: parent.width - (root.compact ? 14px : root.download-thumbnails[i].width > 0 ? 96px : 16px);
-                                        height: root.compact ? 16px : 20px;
-                                        text: label;
-                                        font-size: root.compact ? 10px : 13px;
-                                        color: download-row-area.has-hover && root.download-active[i] ? #ff4545 : root.download-completed[i] ? #70c795 : #ffffff;
-                                        overflow: elide;
-                                        vertical-alignment: center;
-                                        visible: !root.compact;
-                                    }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text {
+                                                height: 20px;
+                                                text: label;
+                                                font-size: 13px;
+                                                color: download-row-area.has-hover && root.download-active[i] ? root.danger-color : root.download-completed[i] ? root.success-color : root.primary-text-color;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                height: 16px;
+                                                text: root.download-details[i];
+                                                font-size: 11px;
+                                                color: root.secondary-text-color;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+                                            Rectangle {
+                                                height: 4px;
+                                                border-radius: 2px;
+                                                background: root.download-cancelled[i] ? root.muted-control-color : root.control-color;
+                                                Rectangle {
+                                                    width: root.download-progresses[i] > 0 ? max(3px, parent.width * root.download-progresses[i]) : 0px;
+                                                    height: parent.height;
+                                                    border-radius: 2px;
+                                                    background: root.download-cancelled[i] ? root.muted-control-color : root.download-completed[i] ? root.success-color : root.accent-color;
+                                                    animate width { duration: 150ms; }
+                                                }
+                                            }
+                                        }
 
-                                    Text {
-                                        x: root.download-thumbnails[i].width > 0 ? 88px : 8px;
-                                        y: 24px;
-                                        width: parent.width - (root.download-thumbnails[i].width > 0 ? 96px : 16px);
-                                        height: 18px;
-                                        text: root.download-details[i];
-                                        font-size: 11px;
-                                        color: #cccccc;
-                                        overflow: elide;
-                                        vertical-alignment: center;
-                                        visible: !root.compact;
-                                    }
-
-                                    Text {
-                                        width: 14px;
-                                        height: 16px;
-                                        text: "✓";
-                                        font-size: 12px;
-                                        color: #70c795;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                        visible: root.compact && root.download-completed[i];
+                                        HorizontalLayout {
+                                            width: 116px;
+                                            height: 46px;
+                                            spacing: 4px;
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 26px; height: 26px; border-radius: 6px;
+                                                background: download-action-area.has-hover ? root.hover-color : root.muted-control-color;
+                                                visible: root.download-active[i] || root.download-paused[i] || root.download-retryable[i] || root.download-completed[i];
+                                                download-action-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-action(i); } }
+                                                Text { text: root.download-paused[i] ? "▶" : (root.download-retryable[i] || root.download-completed[i]) ? "↻" : "Ⅱ"; font-size: 13px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                            Rectangle {
+                                                width: 26px; height: 26px; border-radius: 6px;
+                                                background: download-cancel-area.has-hover ? root.danger-color : root.muted-control-color;
+                                                visible: root.download-active[i] || root.download-paused[i];
+                                                download-cancel-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-cancel(i); } }
+                                                Text { text: "×"; font-size: 16px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                            Rectangle {
+                                                width: 26px; height: 26px; border-radius: 6px;
+                                                background: open-file-area.has-hover ? root.hover-color : root.muted-control-color;
+                                                visible: root.history-mode && root.download-completed[i];
+                                                open-file-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-open-file(i); } }
+                                                Text { text: "▶"; font-size: 11px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                            Rectangle {
+                                                width: 26px; height: 26px; border-radius: 6px;
+                                                background: copy-url-area.has-hover ? root.hover-color : root.muted-control-color;
+                                                visible: root.history-mode;
+                                                copy-url-area := TouchArea { mouse-cursor: pointer; clicked => { root.download-copy-url(i); } }
+                                                Text { text: "↗"; font-size: 13px; color: root.primary-text-color; horizontal-alignment: center; vertical-alignment: center; }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -928,12 +1300,152 @@ export component BarWindow inherits Window {
                             height: parent.height - self.y;
                             text: root.ui-language == 1 ? "No downloads yet" : "Henüz indirme yok";
                             font-size: 13px;
-                            color: #cccccc;
+                            color: root.secondary-text-color;
                             vertical-alignment: center;
                             visible: root.history-mode && root.download-labels.length == 0;
                         }
                     }
                 }
+            }
+        }
+        if (root.shortcut-picker-open) : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            background: #00000080;
+            TouchArea {
+                clicked => {
+                    root.shortcut-key = root.picker-original-key;
+                    root.shortcut-label = root.picker-original-label;
+                    root.shortcut-modifiers = root.picker-original-modifiers;
+                    root.shortcut-recording = false;
+                    root.shortcut-picker-open = false;
+                }
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(720px, parent.width - 24px);
+                height: 360px;
+                background: root.raised-color;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: root.control-border-color;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: root.shadow-color;
+                TouchArea { clicked => { } }
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                                    Text {
+                                        height: 20px;
+                                        text: root.ui-language == 1 ? "STANDARD 104-KEY US KEYBOARD" : "STANDART 104 TUŞLU US KLAVYE";
+                                        color: root.primary-text-color;
+                                        font-size: 13px;
+                                    }
+                                    Rectangle {
+                        height: 225px;
+                                        clip: true;
+                                        border-radius: 5px;
+                                        keyboard-vector := Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: @image-url("keyboard-104.svg");
+                                            image-fit: fill;
+                                        }
+                                        keyboard-hit-area := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.select-picker-key(root.keyboard-key-at(self.mouse-x, self.mouse-y, self.width, self.height));
+                                            }
+                                        }
+                                    }
+                                    Text {
+                        height: 24px;
+                        text: root.ui-language == 1
+                            ? "Select a physical key. Use Ctrl / Alt / Shift / Win below for combinations."
+                                            : "Fiziksel tuşu seçin. Kombinasyon için aşağıdaki Ctrl / Alt / Shift / Win seçeneklerini kullanın.";
+                                        color: root.secondary-text-color;
+                                        font-size: 12px;
+                                    }
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 4px;
+                                        for mod[i] in ["Ctrl","Alt","Shift","Win"] : Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: (i == 0 && root.picker-control) || (i == 1 && root.picker-alt)
+                                                || (i == 2 && root.picker-shift) || (i == 3 && root.picker-win)
+                                                ? root.accent-color : modifier-area.has-hover ? root.hover-color : root.muted-control-color;
+                                            modifier-area := TouchArea { mouse-cursor: pointer; clicked => {
+                                                if (i == 0) { root.picker-control = !root.picker-control; }
+                                                if (i == 1) { root.picker-alt = !root.picker-alt; }
+                                                if (i == 2) { root.picker-shift = !root.picker-shift; }
+                                                if (i == 3) { root.picker-win = !root.picker-win; }
+                                                root.update-picker-modifiers();
+                                            } }
+                                            Text { text: mod; color: root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: root.picker-double ? root.accent-color : repeat-area.has-hover ? root.hover-color : root.muted-control-color;
+                                            repeat-area := TouchArea { mouse-cursor: pointer; clicked => { root.picker-double = !root.picker-double; root.update-picker-modifiers(); } }
+                                            Text { text: root.picker-double ? "Double press ✓" : "Double press"; color: root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        Text {
+                                            text: (root.picker-control ? "Ctrl + " : "")
+                                                + (root.picker-alt ? "Alt + " : "")
+                                                + (root.picker-shift ? "Shift + " : "")
+                                                + (root.picker-win ? "Win + " : "")
+                                                + (root.picker-key == "DoubleAlt" ? "Alt" : root.picker-key)
+                                                + (root.picker-double ? "  ·  Double" : "  ·  Single");
+                                            color: root.primary-text-color;
+                                            font-size: 11px;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle {
+                                            width: 82px; height: 24px; border-radius: 4px; background: root.button-color;
+                                            capture-key-area := TouchArea { mouse-cursor: pointer; clicked => {
+                                                root.shortcut-recording = true;
+                                                root.shortcut-status = root.ui-language == 1
+                                                    ? "Press the physical key or key combination."
+                                                    : "Fiziksel tuşa veya tuş kombinasyonuna basın.";
+                                                scope.focus();
+                                            } }
+                                            Text { text: root.shortcut-recording ? "Press key..." : "Record key"; color: root.button-text-color; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                        Rectangle {
+                                            width: 76px; height: 24px; border-radius: 4px; background: root.button-color;
+                                            TouchArea { mouse-cursor: pointer; clicked => {
+                                                root.update-picker-modifiers();
+                                                if (root.shortcut-picker-confirmed(root.picker-key, root.picker-modifiers)) {
+                                                    root.shortcut-picker-open = false;
+                                                }
+                                            } }
+                                            Text { text: root.ui-language == 1 ? "Use key" : "Seç"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                        Rectangle {
+                                            width: 64px; height: 24px; border-radius: 4px; background: root.muted-control-color;
+                                            TouchArea { mouse-cursor: pointer; clicked => {
+                                                root.shortcut-key = root.picker-original-key;
+                                                root.shortcut-label = root.picker-original-label;
+                                                root.shortcut-modifiers = root.picker-original-modifiers;
+                                                root.shortcut-recording = false;
+                                                root.shortcut-picker-open = false;
+                                            } }
+                                            Text { text: root.ui-language == 1 ? "Cancel" : "İptal"; color: root.primary-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+
             }
         }
     }

@@ -12,8 +12,17 @@ pub(super) fn open_download_path(path: PathBuf) {
     } else {
         downloads_dir().join(path)
     };
+    if path.is_dir() {
+        if let Err(error) = std::process::Command::new("explorer.exe")
+            .arg(&path)
+            .spawn()
+        {
+            crate::diagnostic_log!("İndirme klasörü açılamadı: {error}");
+        }
+        return;
+    }
     if !path.is_file() {
-        eprintln!("İndirilen dosya bulunamadı: {}", path.display());
+        crate::diagnostic_log!("İndirilen dosya bulunamadı: {}", path.display());
         return;
     }
 
@@ -21,11 +30,44 @@ pub(super) fn open_download_path(path: PathBuf) {
         .name("open-download-folder".into())
         .spawn(move || {
             if let Err(error) = open_folder_and_select_file(&path) {
-                eprintln!("İndirilen dosyanın klasörü açılamadı: {error}");
+                crate::diagnostic_log!("İndirilen dosyanın klasörü açılamadı: {error}");
             }
         })
     {
-        eprintln!("Dosya klasörü için görev başlatılamadı: {error}");
+        crate::diagnostic_log!("Dosya klasörü için görev başlatılamadı: {error}");
+    }
+}
+
+pub(super) fn open_download_file(path: PathBuf) {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let path = if path.is_absolute() {
+        path
+    } else {
+        downloads_dir().join(path)
+    };
+    if !path.is_file() {
+        crate::diagnostic_log!("Açılacak indirilen dosya bulunamadı: {}", path.display());
+        return;
+    }
+    let operation: Vec<u16> = "open\0".encode_utf16().collect();
+    let file: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (result as isize) <= 32 {
+        crate::diagnostic_log!(
+            "İndirilen dosya varsayılan uygulamayla açılamadı: {}",
+            path.display()
+        );
     }
 }
 

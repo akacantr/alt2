@@ -14,20 +14,28 @@
 
 ---
 
-**alt2** is a Windows desktop app that opens with a double-`Alt` shortcut and uses `yt-dlp` to inspect media links and manage video/audio downloads. While downloads are running, the window can collapse to a compact progress view; history and settings are available from the system tray.
+**alt2** is a small Windows link-to-download app. Paste one URL into the floating bar (opened with a double-`Alt` shortcut), let alt2 inspect the available media or file, choose a source-provided quality/format, and save it to your download folder. It is intentionally not a general-purpose download manager.
 
 ### Features
 
 - **Quick Access:** Floating download bar triggered by double-`Alt`, with a customizable global shortcut.
-- **Smart Link Inspection:** Displays title, thumbnail, and available quality options for `yt-dlp`-supported media links.
+- **Smart Link Inspection:** Uses `yt-dlp`'s full JSON metadata (not flat playlist entries) to inspect titles, source/channel, thumbnails, and real formats. Playlist inspection is bounded to the first 30 entries while retaining the source's reported total count.
+- **Source Coverage:** Prioritizes YouTube, X (Twitter), and Pinterest; also uses available `yt-dlp` extractors for TikTok, Instagram, Reddit, Facebook, Vimeo, Dailymotion, and other supported sites.
+- **Source Quality:** Offers the best available video+audio streams and real resolution choices; separate streams are merged by FFmpeg without re-encoding. Audio-only extraction supports MP3, M4A, OPUS, FLAC, and WAV.
+- **Direct Files:** Inspects HTTP/HTTPS file links before download and displays the server-provided filename, MIME type, size, and whether safe byte-range resume is confirmed. Uses `Content-Disposition` when available and safely sanitizes filenames. Interrupted transfers resume only with a matching validator and verified range; unverifiable range responses restart from byte zero rather than appending potentially corrupt data.
+- **Multi-item Pages:** Enumerates playlists with lightweight flat metadata, then fetches real formats only for the first 30 entries (four probes at a time). Entries retain correctly matched titles, URLs, and quality options; playlists also retain an explicit whole-list choice and source-reported total count. If yt-dlp returns valid partial metadata alongside item errors, accessible entries remain selectable.
 - **Format & Quality Support:**
   - **Video:** `MP4`, `MKV`, `WEBM` (`144p` – `4320p` / `8K` targets)
   - **Audio:** `MP3`, `M4A`, `OPUS`, `FLAC`, `WAV` with audio quality preferences
-- **Queue Management:** Up to 3 concurrent downloads; additional items are queued automatically.
-- **Compact Mode:** Collapses to a minimal progress bar during downloads; press the shortcut again to expand.
+- **Compact Progress:** Shows download progress, speed, completion, pause/resume, and cancellation in the existing small bar.
+- **Lightweight Queue:** Choose 1–5 simultaneous video jobs and an optional per-video (per child download) speed cap (unlimited, 256 KiB/s, 512 KiB/s, 1/2/5 MiB/s). A playlist's aggregate throughput can reach the per-video cap multiplied by its active child count; concurrency remains globally shared with normal video jobs. Completed outputs are checkpointed, and recent published files are reconciled on recovery to reduce duplicate downloads after an interrupted checkpoint.
+- **Download History:** Search by title, URL, or failure; filter active/completed/failed items; open completed files in Explorer; retry or re-download; copy source URLs; import legacy JSON histories and export versioned JSON.
+- **Personalization:** Dark/light appearance, language, and one persistent global shortcut configurable from a standard full-size keyboard image or by capturing a physical key combination. Existing tray and mini-bar behavior is retained.
+- **Optional Sound:** Independently enable a small Windows system sound for successful and failed downloads; disabled by default.
+- **Clipboard Assist:** A supported URL copied within the last five seconds is automatically inspected when the bar opens. If alt2 was not running at copy time, Windows clipboard history is checked for that exact URL and its timestamp; this cold-start path requires Windows clipboard history to be enabled. If history is unavailable or disabled, the existing manual Enter workflow is preserved. Clipboard contents are not persisted by alt2.
 - **System Tray:** Access download history, settings, and exit from the tray icon; click a completed item to reveal it in File Explorer.
 - **Bilingual UI:** English and Turkish interface with automatic system language detection.
-- **Built-in Tool Management:** Separate `yt-dlp` and `FFmpeg` detection/installation via `winget`, plus `yt-dlp` update checks.
+- **Built-in Tool Management:** `yt-dlp`, Deno/Node.js, and `FFmpeg` detection; explicit WinGet install actions for missing tools; `yt-dlp` update checks.
 
 ### Platform & Requirements
 
@@ -36,10 +44,12 @@
 | **OS** | Windows (uses Windows APIs and system tray) |
 | **Rust Toolchain** | Rust stable with MSVC toolchain via `rustup` |
 | **Build Tools** | Visual Studio Build Tools (**Desktop development with C++**) and Windows SDK |
-| **Media Engine** | `yt-dlp` (required) and `FFmpeg` (for merging / audio conversion) |
+| **Media Engine** | `yt-dlp` (required); `Deno` (recommended) or `Node.js` for current YouTube JavaScript challenges; `FFmpeg` for separate-stream merging and audio conversion |
 | **Package Manager** | `winget` for in-app install buttons (optional; tools can be added to `PATH` manually) |
 
-> The GUI searches `PATH` and known WinGet install locations automatically. The CLI requires `yt-dlp` to be available on `PATH`.
+> The GUI searches `PATH` and known WinGet install locations automatically. `yt-dlp` should be kept up to date; extractor support and access rules change as source sites change.
+>
+> Current YouTube extraction needs a supported JavaScript runtime for complete format discovery. alt2 prefers an explicitly detected Deno runtime (or yt-dlp's normal Node.js discovery) and enables yt-dlp's official EJS challenge component from GitHub. The Settings screen can install Deno, yt-dlp, and FFmpeg through WinGet; nothing is installed without clicking its Install action.
 
 ### Getting Started
 
@@ -58,24 +68,29 @@ cargo run -p alt2-app
 
 ### Usage
 
-1. Launch the app and press `Alt` twice quickly (default shortcut).
-2. If a recognized link is in your clipboard, the input field is filled automatically; otherwise paste a link.
-3. Press `Enter`. The link is inspected with `yt-dlp` and quality options are listed.
-4. Click an option or select it with the keyboard and press `Enter`.
-5. Click the **alt2** icon in the system tray to open download history (right-click for history, settings, and exit).
+1. Launch `target\release\alt2-app.exe` (or build it with Cargo) and press `Alt` twice quickly (default shortcut). A second launch exits quietly; only one tray icon and global shortcut listener are kept per Windows session.
+2. If a recognized link was copied within the last five seconds, opening the bar starts inspection automatically. When alt2 was not running at copy time, this uses Windows clipboard history (if enabled) to verify the exact URL and copy timestamp. If history is unavailable, the recognized clipboard link fills the input and Enter is required; you can also paste a link manually.
+3. Press `Enter`. alt2 inspects the page or direct file and lists available media/quality choices.
+4. For pages with multiple media entries, choose the intended item and its quality; for a playlist, choose an individual entry or the whole list.
+5. Click an option or select it with the keyboard and press `Enter` to download.
+6. Downloads are saved to the configured folder. The compact bar shows progress and provides pause/resume/cancel controls; history and settings remain available from the system tray.
 
 > Closing the bar while a download is running does not cancel it. Pressing `Esc` closes the bar on the main screen, or returns to the input field from the quality list.
 
 ### Settings
 
-Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the user's `Downloads` directory.
+Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the user's `Downloads` directory. A portable release EXE does not bundle yt-dlp, Deno/Node, or FFmpeg; install missing tools from Settings when a workflow needs them. Direct HTTP/HTTPS file downloads do not require yt-dlp.
+
+Diagnostic logs are written to `%LOCALAPPDATA%\alt2\logs\alt2.log` (with one rotated backup). URL query strings are redacted before logging.
 
 - Output folder and global shortcut
+- Simultaneous download count, per-video/per-download speed cap, optional success/failure sounds
+- Theme, accent color, window layout, and shortcut profile
 - UI language (System default, English, Türkçe)
 - Default video format and quality (Best available or `144p`–`8K`)
 - Audio format, quality target, subtitles, metadata, and thumbnail options
 - Advanced `yt-dlp` arguments (one argument per line)
-- `yt-dlp` and `FFmpeg` detection, installation, and update checks
+- `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional Deno/yt-dlp/FFmpeg installation through WinGet; yt-dlp update checks
 
 ### CLI Prototype
 
@@ -113,6 +128,8 @@ Cargo.lock   Locked dependency versions
 ### Known Limitations
 
 - Windows only.
-- Torrent, Spotify, and direct file download flows are classified in code but not yet implemented.
-- Playlist downloading is not yet supported.
+- Platform extraction depends on the current `yt-dlp` extractor and each site's availability, region, account, and authentication rules. If a site requires login, users may configure their own cookies through the advanced `yt-dlp` arguments.
+- DRM-protected streams and access controls are not bypassed. Only media the current account/session can access and that the source exposes for download can be processed.
+- FFmpeg is required when the selected media has separate audio/video streams or a requested audio conversion; without it those operations can fail with a clear tool error.
+- On Windows, yt-dlp and its FFmpeg descendants are placed in a kill-on-close process job so cancelling a download also terminates its child processes.
 - The CLI requires `yt-dlp` to be available on `PATH`.

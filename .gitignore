@@ -1,8 +1,11 @@
 /target/
 
 /dist/
+/HISTORY.md
 
 .idea/
+.fleet/
+.vs/
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -13,3 +16,12 @@ Desktop.ini
 *.log
 *.tmp
 *.rs.bk
+*.swp
+*.swo
+*~
+*.orig
+*.rej
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
