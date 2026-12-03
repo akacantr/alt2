@@ -1008,11 +1008,11 @@ export component BarWindow inherits Window {
                                         height: 28px; spacing: 7px;
                                         Text { text: root.yt-dlp-installed ? "yt-dlp" : (root.ui-language == 1 ? "yt-dlp not found" : "yt-dlp bulunamadı"); horizontal-stretch: 1; font-size: 12px; color: root.yt-dlp-installed ? root.success-color : root.primary-text-color; vertical-alignment: center; }
                                         if (root.yt-dlp-update-available) : Rectangle { width: 9px; height: 9px; border-radius: 5px; background: #2583ff; }
-                                        if (!root.yt-dlp-installed) : Rectangle {
+                                        Rectangle {
                                             width: 78px; height: 26px; border-radius: 6px;
                                             background: install-yt-dlp-area.has-hover ? root.hover-color : root.button-color;
                                             install-yt-dlp-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-yt-dlp(); } }
-                                            Text { text: root.ui-language == 1 ? "Install" : "Yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: root.yt-dlp-installed ? (root.ui-language == 1 ? "Update" : "Güncelle") : (root.ui-language == 1 ? "Install" : "Yükle"); color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                         Rectangle {
                                             width: 122px; height: 26px; border-radius: 6px;
@@ -1034,22 +1034,22 @@ export component BarWindow inherits Window {
                                         height: 28px; spacing: 7px;
                                         Text { text: root.ffmpeg-installed ? "FFmpeg" : (root.ui-language == 1 ? "FFmpeg not found" : "FFmpeg bulunamadı"); horizontal-stretch: 1; font-size: 12px; color: root.ffmpeg-installed ? root.success-color : root.primary-text-color; vertical-alignment: center; }
                                         if (root.ffmpeg-update-available) : Rectangle { width: 9px; height: 9px; border-radius: 5px; background: #2583ff; }
-                                        if (!root.ffmpeg-installed) : Rectangle {
+                                        Rectangle {
                                             width: 78px; height: 26px; border-radius: 6px;
                                             background: install-ffmpeg-area.has-hover ? root.hover-color : root.button-color;
                                             install-ffmpeg-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-ffmpeg(); } }
-                                            Text { text: root.ui-language == 1 ? "Install" : "Yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: root.ffmpeg-installed ? (root.ui-language == 1 ? "Update" : "Güncelle") : (root.ui-language == 1 ? "Install" : "Yükle"); color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                     }
                                     HorizontalLayout {
                                         height: 28px; spacing: 7px;
                                         Text { text: root.deno-installed ? "Deno" : (root.ui-language == 1 ? "Deno not found" : "Deno bulunamadı"); horizontal-stretch: 1; font-size: 12px; color: root.deno-installed ? root.success-color : root.primary-text-color; vertical-alignment: center; }
                                         if (root.deno-update-available) : Rectangle { width: 9px; height: 9px; border-radius: 5px; background: #2583ff; }
-                                        if (!root.deno-installed && !root.node-installed) : Rectangle {
+                                        Rectangle {
                                             width: 78px; height: 26px; border-radius: 6px;
                                             background: install-deno-area.has-hover ? root.hover-color : root.button-color;
                                             install-deno-area := TouchArea { enabled: !root.engine-operation-in-progress; mouse-cursor: pointer; clicked => { root.install-deno(); } }
-                                            Text { text: root.ui-language == 1 ? "Install" : "Yükle"; color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: root.deno-installed ? (root.ui-language == 1 ? "Update" : "Güncelle") : (root.ui-language == 1 ? "Install" : "Yükle"); color: root.button-text-color; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                     }
                                     HorizontalLayout {

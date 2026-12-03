@@ -37,7 +37,7 @@
 - **Windows Startup:** Optionally start Alt2 when the current Windows user signs in. This is off by default and uses a per-user Run entry; no administrator permission is required.
 - **App Updates:** Check the latest stable Alt2 release on GitHub from Settings, or opt into a background check at app launch. The check only reports the available version and release page; it never downloads or installs an update.
 - **Bilingual UI:** English and Turkish interface with automatic system language detection.
-- **Built-in Tool Management:** A consolidated Dependencies & Updates section detects `yt-dlp`, Deno/Node.js, and `FFmpeg`, offers explicit WinGet install actions for missing tools, and provides separate `yt-dlp` and Alt2 release checks.
+- **Built-in Tool Management:** A consolidated Dependencies & Updates section detects `yt-dlp`, Deno, an existing Node.js runtime, and `FFmpeg`. Alt2 can install or update `yt-dlp`, Deno, and `FFmpeg` directly in its per-user folder; an existing Node.js installation is detected but not managed. WinGet is not required and no administrator permission or system PATH change is needed.
 
 ### Platform & Requirements
 
@@ -47,11 +47,11 @@
 | **Rust Toolchain** | Rust stable with MSVC toolchain via `rustup` |
 | **Build Tools** | Visual Studio Build Tools (**Desktop development with C++**) and Windows SDK |
 | **Media Engine** | `yt-dlp` (required); `Deno` (recommended) or `Node.js` for current YouTube JavaScript challenges; `FFmpeg` for separate-stream merging and audio conversion |
-| **Package Manager** | `winget` for in-app install buttons (optional; tools can be added to `PATH` manually) |
+| **Package Manager** | None required. Alt2 downloads supported Windows binaries directly; WinGet remains optional for users who prefer managing tools themselves. |
 
-> The GUI searches `PATH` and known WinGet install locations automatically. `yt-dlp` should be kept up to date; extractor support and access rules change as source sites change.
+> The GUI searches Alt2's private `%LOCALAPPDATA%\alt2\bin` folder, `PATH`, and known package-manager locations automatically. `yt-dlp` should be kept up to date; extractor support and access rules change as source sites change.
 >
-> Current YouTube extraction needs a supported JavaScript runtime for complete format discovery. alt2 prefers an explicitly detected Deno runtime (or yt-dlp's normal Node.js discovery) and enables yt-dlp's official EJS challenge component from GitHub. The Settings screen can install Deno, yt-dlp, and FFmpeg through WinGet; nothing is installed without clicking its Install action.
+> Current YouTube extraction needs a supported JavaScript runtime for complete format discovery. alt2 prefers an explicitly detected Deno runtime (or yt-dlp's normal Node.js discovery) and enables yt-dlp's official EJS challenge component from GitHub. The Settings screen can download and install Deno, yt-dlp, and FFmpeg directly; nothing is installed without clicking its Install or Update action. All three downloads are checked against publisher-provided SHA-256 checksums before extraction or activation. ZIP entries are validated before extraction, and FFmpeg/FFprobe are replaced as one rollback-capable pair.
 
 ### Getting Started
 
@@ -85,7 +85,7 @@ cargo run -p alt2-app
 
 ### Settings
 
-Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the user's `Downloads` directory. A portable release EXE does not bundle yt-dlp, Deno/Node, or FFmpeg; install missing tools from Settings when a workflow needs them. Direct HTTP/HTTPS file downloads do not require yt-dlp.
+Settings are stored in `%APPDATA%\alt2\settings.json`. The default output folder is the user's `Downloads` directory. A portable release EXE does not bundle yt-dlp, Deno/Node, or FFmpeg; install missing tools from Settings when a workflow needs them. Alt2 stores directly installed dependencies in `%LOCALAPPDATA%\alt2\bin`, without administrator permission or modifying the system PATH. Direct HTTP/HTTPS file downloads do not require yt-dlp.
 
 Windows sign-in startup is opt-in and stored per user. If the portable EXE is moved while startup is enabled, launch it once from its new location so Alt2 can update its startup path; disable the option before deleting the executable.
 
@@ -99,7 +99,7 @@ Diagnostic logs are written to `%LOCALAPPDATA%\alt2\logs\alt2.log` (with one rot
 - Default video format and quality (Best available or `144p`–`8K`)
 - Audio format, quality target, subtitles, metadata, and thumbnail options
 - Advanced `yt-dlp` arguments (one argument per line)
-- Consolidated Dependencies & Updates section: `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; optional installation through WinGet; `yt-dlp` update and GitHub stable-release checks for Alt2 (no automatic download or installation)
+- Consolidated Dependencies & Updates section: `yt-dlp`, Deno/Node.js runtime, and FFmpeg detection; publisher-based update checks and direct per-user install/update without WinGet; GitHub stable-release checks for Alt2 (no automatic app installation)
 
 ### CLI Prototype
 

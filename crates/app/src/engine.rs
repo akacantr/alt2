@@ -36,10 +36,9 @@ pub(super) fn check_engine_updates(ui: &BarWindow, _rt: &Handle, yt: &YtDlp) {
     let runtime_error_weak = weak.clone();
     let spawn_error_weak = weak.clone();
     let check_task = async move {
-        // Run the independent GitHub and WinGet checks together. Previously
-        // yt-dlp's network probe completed before WinGet even started, making
-        // the UI appear frozen for the sum of both timeouts.
-        let (yt_update_available, check) = tokio::join!(
+        // Run independent publisher checks together so one slow source cannot
+        // block the other dependency version probes.
+        let (yt_update_available, ffmpeg_update_available, deno_update_available) = tokio::join!(
             async {
                 if find_tool_binary("yt-dlp").is_some() {
                     check_ytdlp_update(&yt).await
@@ -48,119 +47,60 @@ pub(super) fn check_engine_updates(ui: &BarWindow, _rt: &Handle, yt: &YtDlp) {
                 }
             },
             async {
-                tokio::time::timeout(
-                    Duration::from_secs(20),
-                    Command::new("winget")
-                        .args(["upgrade", "--source", "winget", "--disable-interactivity"])
-                        .creation_flags(0x0800_0000)
-                        .kill_on_drop(true)
-                        .output(),
-                )
-                .await
+                if let Some(binary) = find_tool_binary("ffmpeg") {
+                    check_ffmpeg_update(&binary).await
+                } else {
+                    Ok(false)
+                }
+            },
+            async {
+                if let Some(binary) = find_tool_binary("deno") {
+                    check_deno_update(&binary).await
+                } else {
+                    Ok(false)
+                }
             }
         );
-        let tracked = [
-            ("Gyan.FFmpeg.Essentials", "FFmpeg"),
-            ("DenoLand.Deno", "Deno"),
-            ("OpenJS.NodeJS.LTS", "Node.js"),
-        ];
-        let (mut available_ids, mut status) = match check {
-            Ok(Ok(output)) if output.status.success() => {
-                let listing = format!(
-                    "{}\n{}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                let mut available = supported_updates_from_winget_listing(&listing)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>();
-                if matches!(yt_update_available, Ok(true)) {
-                    available.push("yt-dlp.self".to_string());
+        let mut available_ids = Vec::new();
+        let mut labels = Vec::new();
+        let mut errors = Vec::new();
+        for (result, id, label) in [
+            (yt_update_available, "yt-dlp.self", "yt-dlp"),
+            (ffmpeg_update_available, "Gyan.FFmpeg.Essentials", "FFmpeg"),
+            (deno_update_available, "DenoLand.Deno", "Deno"),
+        ] {
+            match result {
+                Ok(true) => {
+                    available_ids.push(id);
+                    labels.push(label);
                 }
-                let labels = tracked
-                    .iter()
-                    .filter(|(id, _)| available.iter().any(|available_id| available_id == id))
-                    .map(|(_, label)| *label)
-                    .chain(
-                        available
-                            .iter()
-                            .filter(|id| id.as_str() == "yt-dlp.self")
-                            .map(|_| "yt-dlp"),
-                    )
-                    .collect::<Vec<_>>();
-                let status = if labels.is_empty() {
-                    if english {
-                        "No updates found for supported tools.".to_string()
-                    } else {
-                        "Desteklenen araçlar için güncelleme bulunamadı.".to_string()
-                    }
-                } else if english {
-                    format!(
-                        "Updates available: {}. Choose Update to install.",
-                        labels.join(", ")
-                    )
-                } else {
-                    format!(
-                        "Güncelleme mevcut: {}. Kurmak için Güncelle'yi seçin.",
-                        labels.join(", ")
-                    )
-                };
-                let status = match &yt_update_available {
-                    Err(error) => format!("{status} · yt-dlp: {error}"),
-                    _ => status,
-                };
-                (available.join(";"), status)
+                Ok(false) => {}
+                Err(error) => errors.push(format!("{label}: {error}")),
             }
-            Ok(Ok(output)) => {
-                let details = short_output(&format!(
-                    "{} {}",
-                    String::from_utf8_lossy(&output.stdout),
-                    String::from_utf8_lossy(&output.stderr)
-                ));
-                (
-                    String::new(),
-                    if details.is_empty() {
-                        format!("WinGet exited with {}", output.status)
-                    } else {
-                        details
-                    },
-                )
-            }
-            Ok(Err(error)) => (
-                String::new(),
-                format!(
-                    "{}: {error}",
-                    if english {
-                        "Could not start WinGet"
-                    } else {
-                        "WinGet başlatılamadı"
-                    }
-                ),
-            ),
-            Err(_) => (
-                String::new(),
-                if english {
-                    "Update check timed out after 20 seconds.".to_string()
-                } else {
-                    "Güncelleme denetimi 20 saniyede zaman aşımına uğradı.".to_string()
-                },
-            ),
-        };
-        if matches!(yt_update_available, Ok(true))
-            && !available_ids.split(';').any(|id| id == "yt-dlp.self")
-        {
-            if !available_ids.is_empty() {
-                available_ids.push(';');
-            }
-            available_ids.push_str("yt-dlp.self");
-            status.push_str(if english {
-                " · yt-dlp update available"
-            } else {
-                " · yt-dlp güncellemesi mevcut"
-            });
         }
-        let has_update = |id: &str| available_ids.split(';').any(|value| value == id);
+        let mut status = if labels.is_empty() {
+            if english {
+                "No updates found for supported tools.".to_string()
+            } else {
+                "Desteklenen araçlar için güncelleme bulunamadı.".to_string()
+            }
+        } else if english {
+            format!(
+                "Updates available: {}. Choose Update to install.",
+                labels.join(", ")
+            )
+        } else {
+            format!(
+                "Güncelleme mevcut: {}. Kurmak için Güncelle'yi seçin.",
+                labels.join(", ")
+            )
+        };
+        if !errors.is_empty() {
+            status.push_str(" · ");
+            status.push_str(&errors.join(" · "));
+        }
+        let has_update = |id: &str| available_ids.contains(&id);
+        let available_ids = available_ids.join(";");
         let yt_dlp_update = has_update("yt-dlp.self");
         let ffmpeg_update = has_update("Gyan.FFmpeg.Essentials");
         let deno_update = has_update("DenoLand.Deno");
@@ -209,7 +149,7 @@ pub(super) fn check_engine_updates(ui: &BarWindow, _rt: &Handle, yt: &YtDlp) {
 pub(super) fn update_available_engines(
     ui: &BarWindow,
     rt: &Handle,
-    yt_base: &YtDlp,
+    _yt_base: &YtDlp,
     package_ids: &str,
 ) {
     if package_ids.trim().is_empty() {
@@ -246,62 +186,23 @@ pub(super) fn update_available_engines(
         .filter(|id| {
             matches!(
                 *id,
-                "yt-dlp.self" | "Gyan.FFmpeg.Essentials" | "DenoLand.Deno" | "OpenJS.NodeJS.LTS"
+                "yt-dlp.self" | "Gyan.FFmpeg.Essentials" | "DenoLand.Deno"
             )
         })
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let english = ui.get_ui_language() == 1;
-    let yt_base = yt_base.clone();
     let weak = ui.as_weak();
     rt.spawn(async move {
         let mut results = Vec::new();
         for id in ids {
-            let result = if id == "yt-dlp.self" {
-                let yt = resolve_ytdlp(&yt_base);
-                match yt.update().await {
-                    Ok(output) => Ok(if output.is_empty() {
-                        "updated".to_string()
-                    } else {
-                        short_output(&output)
-                    }),
-                    Err(error) => Err(error.to_string()),
-                }
-            } else {
-                tokio::time::timeout(
-                    Duration::from_secs(120),
-                    Command::new("winget")
-                        .args([
-                            "upgrade",
-                            "--id",
-                            &id,
-                            "--exact",
-                            "--source",
-                            "winget",
-                            "--accept-source-agreements",
-                            "--accept-package-agreements",
-                            "--silent",
-                            "--disable-interactivity",
-                        ])
-                        .creation_flags(0x0800_0000)
-                        .kill_on_drop(true)
-                        .output(),
-                )
-                .await
-                .map_err(|_| "update timed out".to_string())
-                .and_then(|result| result.map_err(|error| error.to_string()))
-                .and_then(|output| {
-                    if output.status.success() {
-                        Ok(short_output(&String::from_utf8_lossy(&output.stdout)))
-                    } else {
-                        Err(short_output(&format!(
-                            "{} {}",
-                            String::from_utf8_lossy(&output.stdout),
-                            String::from_utf8_lossy(&output.stderr)
-                        )))
-                    }
-                })
+            let kind = match id.as_str() {
+                "yt-dlp.self" => "yt-dlp",
+                "Gyan.FFmpeg.Essentials" => "ffmpeg",
+                "DenoLand.Deno" => "deno",
+                _ => continue,
             };
+            let result = crate::dependencies::install(kind).await;
             let label = match id.as_str() {
                 "yt-dlp.self" => "yt-dlp",
                 "Gyan.FFmpeg.Essentials" => "FFmpeg",
@@ -309,16 +210,12 @@ pub(super) fn update_available_engines(
                 _ => "Node.js",
             };
             results.push(match result {
-                Ok(details) => format!(
+                Ok(()) => format!(
                     "{label}: {}",
-                    if details.is_empty() {
-                        if english {
-                            "updated".to_string()
-                        } else {
-                            "güncellendi".to_string()
-                        }
+                    if english {
+                        "updated and verified"
                     } else {
-                        details
+                        "güncellendi ve doğrulandı"
                     }
                 ),
                 Err(error) => format!("{label}: {error}"),
@@ -345,19 +242,6 @@ pub(super) fn update_available_engines(
             crate::diagnostic_log!("Güncelleme sonucu arayüze aktarılamadı: {error}");
         }
     });
-}
-
-fn supported_updates_from_winget_listing(listing: &str) -> Vec<&'static str> {
-    const SUPPORTED: [&str; 3] = [
-        "Gyan.FFmpeg.Essentials",
-        "DenoLand.Deno",
-        "OpenJS.NodeJS.LTS",
-    ];
-    let listing = listing.to_ascii_lowercase();
-    SUPPORTED
-        .into_iter()
-        .filter(|package_id| listing.contains(&package_id.to_ascii_lowercase()))
-        .collect()
 }
 
 async fn check_ytdlp_update(yt: &YtDlp) -> Result<bool, String> {
@@ -398,6 +282,104 @@ async fn check_ytdlp_update(yt: &YtDlp) -> Result<bool, String> {
     Ok(latest > installed)
 }
 
+fn parse_version_token(value: &str) -> Result<semver::Version, String> {
+    let token = value
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| "version string was empty".to_string())?;
+    let stable = token
+        .trim_start_matches('v')
+        .split('-')
+        .next()
+        .unwrap_or(token);
+    let normalized = match stable.matches('.').count() {
+        0 => format!("{stable}.0.0"),
+        1 => format!("{stable}.0"),
+        _ => stable.to_string(),
+    };
+    semver::Version::parse(&normalized).map_err(|_| format!("unrecognized version: {token}"))
+}
+
+async fn check_deno_update(binary: &Path) -> Result<bool, String> {
+    let local = tokio::time::timeout(
+        Duration::from_secs(10),
+        Command::new(binary)
+            .arg("--version")
+            .creation_flags(0x0800_0000)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "local Deno version check timed out".to_string())?
+    .map_err(|error| error.to_string())?;
+    if !local.status.success() {
+        return Err("could not read installed Deno version".to_string());
+    }
+    let installed_text = String::from_utf8_lossy(&local.stdout);
+    let installed = parse_version_token(
+        installed_text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .ok_or_else(|| "installed Deno version was missing".to_string())?,
+    )?;
+    let response = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("Alt2-Update-Checker")
+        .build()
+        .map_err(|error| error.to_string())?
+        .get("https://api.github.com/repos/denoland/deno/releases/latest")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?;
+    let release: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    let latest = release["tag_name"]
+        .as_str()
+        .ok_or_else(|| "latest Deno release version was missing".to_string())?;
+    Ok(parse_version_token(latest)? > installed)
+}
+
+async fn check_ffmpeg_update(binary: &Path) -> Result<bool, String> {
+    let local = tokio::time::timeout(
+        Duration::from_secs(10),
+        Command::new(binary)
+            .arg("-version")
+            .creation_flags(0x0800_0000)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "local FFmpeg version check timed out".to_string())?
+    .map_err(|error| error.to_string())?;
+    if !local.status.success() {
+        return Err("could not read installed FFmpeg version".to_string());
+    }
+    let local_text = String::from_utf8_lossy(&local.stdout);
+    let installed = local_text
+        .lines()
+        .next()
+        .and_then(|line| line.split_once("version ").map(|(_, version)| version))
+        .ok_or_else(|| "installed FFmpeg version was missing".to_string())?;
+    let installed = parse_version_token(installed)?;
+    let latest_text = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("Alt2-Update-Checker")
+        .build()
+        .map_err(|error| error.to_string())?
+        .get("https://www.gyan.dev/ffmpeg/builds/release-version")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?
+        .text()
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(parse_version_token(latest_text.trim())? > installed)
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum InstallableEngine {
     YtDlp,
@@ -406,59 +388,12 @@ pub(super) enum InstallableEngine {
 }
 
 impl InstallableEngine {
-    fn package_id(self) -> &'static str {
-        match self {
-            Self::YtDlp => "yt-dlp.yt-dlp",
-            Self::Ffmpeg => "Gyan.FFmpeg.Essentials",
-            Self::Deno => "DenoLand.Deno",
-        }
-    }
-
-    fn executable(self) -> &'static str {
-        match self {
-            Self::YtDlp => "yt-dlp",
-            Self::Ffmpeg => "ffmpeg",
-            Self::Deno => "deno",
-        }
-    }
-
     fn label(self) -> &'static str {
         match self {
             Self::YtDlp => "yt-dlp",
             Self::Ffmpeg => "FFmpeg",
             Self::Deno => "Deno",
         }
-    }
-}
-
-async fn verify_engine_binary(engine: InstallableEngine, binary: &Path) -> Result<(), String> {
-    let version_argument = match engine {
-        InstallableEngine::YtDlp | InstallableEngine::Deno => "--version",
-        InstallableEngine::Ffmpeg => "-version",
-    };
-    let output = tokio::time::timeout(
-        Duration::from_secs(15),
-        Command::new(binary)
-            .arg(version_argument)
-            .creation_flags(0x0800_0000)
-            .output(),
-    )
-    .await
-    .map_err(|_| "version check timed out".to_string())?
-    .map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let details = short_output(&format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        ));
-        Err(if details.is_empty() {
-            format!("process exited with {}", output.status)
-        } else {
-            details
-        })
     }
 }
 
@@ -499,62 +434,15 @@ pub(super) fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEng
     );
     let english = ui.get_ui_language() == 1;
     let weak = ui.as_weak();
+    let kind = match engine {
+        InstallableEngine::YtDlp => "yt-dlp",
+        InstallableEngine::Ffmpeg => "ffmpeg",
+        InstallableEngine::Deno => "deno",
+    };
+    let kind = kind.to_string();
+    let label = engine.label().to_string();
     rt.spawn(async move {
-        let mut arguments = vec![
-                "install",
-                "--id",
-                engine.package_id(),
-                "--exact",
-                "--source",
-                "winget",
-                "--accept-source-agreements",
-                "--accept-package-agreements",
-                "--silent",
-            ];
-        if matches!(engine, InstallableEngine::YtDlp) {
-            arguments.push("--ignore-dependencies");
-        }
-        let install_result = Command::new("winget")
-            .args(arguments)
-            .creation_flags(0x0800_0000)
-            .output()
-            .await;
-
-        let result = match install_result {
-            Ok(output) if output.status.success() => {
-                match find_tool_binary(engine.executable()) {
-                    Some(binary) => match verify_engine_binary(engine, &binary).await {
-                        Ok(()) => Ok(()),
-                        Err(error) => Err(format!(
-                            "{} was found but failed its version check: {error}",
-                            engine.label()
-                        )),
-                    },
-                    None => Err(format!(
-                        "{} was installed, but its executable could not be located. Restart alt2 and check again.",
-                        engine.label()
-                    )),
-                }
-            }
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let details = short_output(&format!("{stdout}\n{stderr}"));
-                Err(if details.is_empty() {
-                    format!(
-                        "winget failed to install {} (exit code {}).",
-                        engine.label(),
-                        output.status
-                    )
-                } else {
-                    format!("winget failed to install {}: {details}", engine.label())
-                })
-            }
-            Err(error) => Err(format!(
-                "Could not start winget to install {}: {error}",
-                engine.label()
-            )),
-        };
+        let result = crate::dependencies::install(&kind).await;
         if let Err(error) = &result {
             crate::diagnostic_log!("{error}");
         }
@@ -564,8 +452,10 @@ pub(super) fn install_engine(ui: &BarWindow, rt: &Handle, engine: InstallableEng
         let js_runtime_installed =
             find_tool_binary("deno").is_some() || find_tool_binary_on_path("node").is_some();
         let status = match result {
-            Ok(()) if english => format!("{} installed successfully.", engine.label()),
-            Ok(()) => format!("{} başarıyla yüklendi.", engine.label()),
+            Ok(()) if english => {
+                format!("{} installed and verified in the Alt2 user folder.", label)
+            }
+            Ok(()) => format!("{} doğrulandı ve Alt2 kullanıcı klasörüne kuruldu.", label),
             Err(error) => error,
         };
         if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
@@ -734,26 +624,11 @@ fn is_pe_executable(path: &Path) -> bool {
     file.read_exact(&mut signature).is_ok() && signature == *b"PE\0\0"
 }
 
-pub(super) fn short_output(output: &str) -> String {
-    let mut compact = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(2)
-        .collect::<Vec<_>>()
-        .join(" ");
-    if compact.chars().count() > 140 {
-        compact = compact.chars().take(140).collect();
-        compact.push('…');
-    }
-    compact
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         find_named_executable, find_tool_binary_in, find_tool_binary_on_path_in,
-        supported_updates_from_winget_listing, verify_engine_binary, InstallableEngine,
+        parse_version_token,
     };
     use std::ffi::OsStr;
     use std::fs;
@@ -769,13 +644,20 @@ mod tests {
     }
 
     #[test]
-    fn winget_update_check_only_selects_supported_package_ids() {
-        let listing = "Name Id Version Available Source\nFFmpeg Gyan.FFmpeg.Essentials 7.1 7.2 winget\nNode OpenJS.NodeJS.LTS 22.0 22.1 winget\nUnrelated Example.Other 1.0 2.0 winget";
+    fn publisher_version_parser_handles_tags_and_build_suffixes() {
         assert_eq!(
-            supported_updates_from_winget_listing(listing),
-            vec!["Gyan.FFmpeg.Essentials", "OpenJS.NodeJS.LTS"]
+            parse_version_token("v2.9.8").unwrap(),
+            semver::Version::new(2, 9, 8)
         );
-        assert!(supported_updates_from_winget_listing("No applicable upgrade found").is_empty());
+        assert_eq!(
+            parse_version_token("9.0.2-full_build-www.gyan.dev").unwrap(),
+            semver::Version::new(9, 0, 2)
+        );
+        assert_eq!(
+            parse_version_token("9.1").unwrap(),
+            semver::Version::new(9, 1, 0)
+        );
+        assert!(parse_version_token("not-a-version").is_err());
     }
 
     fn write_pe(path: &Path) {
@@ -847,16 +729,6 @@ mod tests {
         assert!(find_named_executable(&root, "ffmpeg.exe", 3).is_none());
         write_pe(&nested);
         assert_eq!(find_named_executable(&root, "ffmpeg.exe", 3), Some(nested));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn install_verification_rejects_a_pe_named_binary_that_cannot_run() {
-        let root = temp_root();
-        let binary = root.join("deno.exe");
-        write_pe(&binary);
-        let result = verify_engine_binary(InstallableEngine::Deno, &binary).await;
-        assert!(result.is_err());
         fs::remove_dir_all(root).unwrap();
     }
 }
