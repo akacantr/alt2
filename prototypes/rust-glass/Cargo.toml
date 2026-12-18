@@ -1,0 +1,10 @@
+[package]
+name = "alt2-glass-prototype"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+rust-glass = "0.4"
