@@ -1,5 +1,5 @@
 fn main() {
-    slint_build::compile("ui/bar.slint").expect("Slint arayüzü derlenemedi");
+    slint_build::compile("ui/app.slint").expect("Slint arayüzü derlenemedi");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();

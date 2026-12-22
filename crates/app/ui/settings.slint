@@ -1,0 +1,1067 @@
+import { Theme } from "theme.slint";
+import { IconCross, IconWarning } from "icons.slint";
+import { GlassSurface } from "components/glass_surface.slint";
+import { GlassToggle, GlassButton, GlassIconButton, GlassSegmented } from "components/glass_controls.slint";
+
+export struct ToolStatusItem {
+    name: string,
+    installed: bool,
+    version: string,
+    path: string,
+}
+
+component SettingCard inherits Rectangle {
+    border-radius: 14px;
+    background: Theme.card-bg;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+}
+
+export component SettingsWindow inherits Window {
+    title: "alt2Settings";
+    icon: @image-url("icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+
+    width: 580px;
+    height: 540px;
+
+    in-out property <bool> is-open: false;
+    in-out property <duration> anim-duration: 220ms;
+    in-out property <image> backdrop-image;
+    in-out property <float> backdrop-luminance: 0.5;
+    in-out property <string> app-version: "v0.1.5";
+    in-out property <int> active-tab: 0;
+
+    // General tab state
+    in-out property <bool> start-with-windows: false;
+    in-out property <bool> start-minimized: true;
+    in-out property <bool> hotkey-enabled: true;
+    in-out property <int> sensitivity-index: 2;
+    in-out property <bool> auto-hide-on-focus-loss: true;
+    in-out property <bool> auto-paste-clipboard: false;
+    in-out property <bool> play-sound-on-complete: true;
+    in-out property <bool> play-error-sound: true;
+    in-out property <int> sound-volume-index: 2;
+
+    // Appearance tab state
+    in-out property <int> theme-mode-index: 0; // 0=Dark, 1=Light, 2=System
+    in-out property <int> blur-intensity-index: 2;
+    in-out property <int> tint-style-index: 1;
+    in-out property <int> animation-speed-index: 2;
+    in-out property <int> bar-position-index: 0;
+    in-out property <int> edge-margin-index: 1;
+    in-out property <int> progress-delay-index: 0;
+
+    // Downloads tab state
+    in-out property <string> download-directory: "";
+    in-out property <int> default-quality-index: 3;
+    in-out property <int> audio-format-index: 0; // 0=wav, 1=mp3, 2=m4a, 3=flac, 4=opus
+    in-out property <int> video-container-index: 1;
+    in-out property <int> filename-template-index: 0;
+    in-out property <string> custom-filename-template: "%(uploader)s/%(title)s.%(ext)s";
+    in-out property <bool> quick-download: false;
+    in-out property <bool> auto-convert-gif: true;
+    in-out property <bool> embed-metadata: false;
+    in-out property <bool> embed-subtitles: false;
+    in-out property <int> browser-cookies-index: 0;
+    in-out property <int> max-concurrent-index: 2;
+
+    // System tab state
+    in-out property <[ToolStatusItem]> core-tools: [
+        { name: "yt-dlp", installed: false, version: "Checking...", path: "" },
+        { name: "ffmpeg", installed: false, version: "Checking...", path: "" },
+        { name: "deno", installed: false, version: "Checking...", path: "" },
+    ];
+    in-out property <bool> ytdlp-updating: false;
+    in-out property <string> ytdlp-update-status: "";
+    in-out property <int> speed-limit-index: 0;
+    in-out property <string> extra-ytdlp-args: "";
+    in-out property <bool> confirm-reset-armed: false;
+
+    callback close-requested();
+
+    // General callbacks
+    callback autostart-toggled(bool);
+    callback start-minimized-toggled(bool);
+    callback hotkey-toggled(bool);
+    callback sensitivity-changed(int);
+    callback auto-hide-toggled(bool);
+    callback auto-paste-toggled(bool);
+    callback sound-toggled(bool);
+    callback error-sound-toggled(bool);
+    callback sound-volume-changed(int);
+    callback test-sound-clicked();
+    callback test-error-sound-clicked();
+
+    // Appearance callbacks
+    callback theme-mode-changed(int);
+    callback blur-intensity-changed(int);
+    callback tint-style-changed(int);
+    callback animation-speed-changed(int);
+    callback bar-position-changed(int);
+    callback edge-margin-changed(int);
+    callback progress-delay-changed(int);
+
+    // Downloads callbacks
+    callback browse-folder-clicked();
+    callback default-quality-changed(int);
+    callback audio-format-changed(int);
+    callback video-container-changed(int);
+    callback filename-template-changed(int);
+    callback custom-template-edited(string);
+    callback quick-download-toggled(bool);
+    callback auto-convert-gif-toggled(bool);
+    callback embed-metadata-toggled(bool);
+    callback embed-subtitles-toggled(bool);
+    callback browser-cookies-changed(int);
+    callback max-concurrent-changed(int);
+
+    // System callbacks
+    callback refresh-tools-clicked();
+    callback update-ytdlp-clicked();
+    callback speed-limit-changed(int);
+    callback extra-args-edited(string);
+    callback open-downloads-folder();
+    callback open-config-folder();
+    callback reset-defaults-confirmed();
+
+    public function focus-window() {
+        key-scope.focus();
+    }
+
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-requested();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            x: 0px;
+            y: root.is-open ? 0px : 10px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+            opacity: root.is-open ? 1.0 : 0.0;
+
+            animate opacity, y {
+                duration: root.anim-duration;
+                easing: ease-out;
+            }
+
+            GlassSurface {
+                width: parent.width;
+                height: parent.height;
+                backdrop-image: root.backdrop-image;
+                backdrop-luminance: root.backdrop-luminance;
+                blur-enabled: root.blur-intensity-index > 0;
+                tint-style: root.tint-style-index;
+                offset-x: 0px;
+                offset-y: 0px;
+                window-width: root.width;
+                window-height: root.height;
+                radius: 22px;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+
+                    // =========================================================
+                    // HEADER
+                    // =========================================================
+                    HorizontalLayout {
+                        height: 30px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "alt² Settings";
+                                color: Theme.text-primary;
+                                font-size: 17px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                y: (parent.height - 20px) / 2;
+                                height: 20px;
+                                border-radius: 10px;
+                                background: Theme.input-bg;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    Text {
+                                        text: root.app-version;
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        GlassIconButton {
+                            y: (parent.height - self.height) / 2;
+                            size: 28px;
+                            clicked => { root.close-requested(); }
+                            IconCross {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                size: 13px;
+                                color: Theme.text-primary;
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // 4-TAB SEGMENTED PILL BAR
+                    // =========================================================
+                    GlassSegmented {
+                        items: ["General", "Appearance", "Downloads", "System"];
+                        current-index <=> root.active-tab;
+                        item-height: 30px;
+                        selected(_) => { root.confirm-reset-armed = false; }
+                    }
+
+                    // =========================================================
+                    // TAB 1: GENERAL
+                    // =========================================================
+                    if root.active-tab == 0: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: general-col.preferred-height;
+
+                        general-col := VerticalLayout {
+                            width: parent.width;
+                            spacing: 9px;
+                            padding-bottom: 6px;
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Start with Windows"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Register alt² to launch automatically at Windows sign-in"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.start-with-windows;
+                                        toggled(v) => { root.autostart-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Start Minimized to Tray"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Launch silently in the system tray without flashing the bar"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.start-minimized;
+                                        toggled(v) => { root.start-minimized-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Activation Hotkey (Double-Alt)"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Double-tap Alt anywhere to summon or hide the quick bar"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.hotkey-enabled;
+                                        toggled(v) => { root.hotkey-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Double-Alt Sensitivity"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["250ms", "350ms", "450ms", "600ms"];
+                                        current-index <=> root.sensitivity-index;
+                                        selected(idx) => { root.sensitivity-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Auto-Hide on Focus Loss"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Fade out automatically when clicking another app or desktop"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.auto-hide-on-focus-loss;
+                                        toggled(v) => { root.auto-hide-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Auto-Paste Clipboard URL"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Pre-fill input if the clipboard holds a valid HTTP(S) link"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.auto-paste-clipboard;
+                                        toggled(v) => { root.auto-paste-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            // Completion Sound + Error Sound + Volume
+                            SettingCard {
+                                height: 132px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: "Completion Sound"; color: Theme.text-primary; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            GlassButton {
+                                                y: (parent.height - self.height) / 2;
+                                                label: "Test";
+                                                compact: true;
+                                                clicked => { root.test-sound-clicked(); }
+                                            }
+                                            GlassToggle {
+                                                y: (parent.height - self.height) / 2;
+                                                checked <=> root.play-sound-on-complete;
+                                                toggled(v) => { root.sound-toggled(v); }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: "Error Sound"; color: Theme.text-primary; font-size: 13px; font-weight: 500; vertical-alignment: center; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            GlassButton {
+                                                y: (parent.height - self.height) / 2;
+                                                label: "Test";
+                                                compact: true;
+                                                clicked => { root.test-error-sound-clicked(); }
+                                            }
+                                            GlassToggle {
+                                                y: (parent.height - self.height) / 2;
+                                                checked <=> root.play-error-sound;
+                                                toggled(v) => { root.error-sound-toggled(v); }
+                                            }
+                                        }
+                                    }
+
+                                    GlassSegmented {
+                                        items: ["25%", "50%", "75%", "100%"];
+                                        current-index <=> root.sound-volume-index;
+                                        selected(idx) => { root.sound-volume-changed(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 2: APPEARANCE
+                    // =========================================================
+                    if root.active-tab == 1: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: appearance-col.preferred-height;
+
+                        appearance-col := VerticalLayout {
+                            width: parent.width;
+                            spacing: 9px;
+                            padding-bottom: 6px;
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Theme"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Dark", "Light", "System"];
+                                        current-index <=> root.theme-mode-index;
+                                        selected(idx) => { root.theme-mode-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Glass Blur Intensity"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Off", "Low", "Medium", "High"];
+                                        current-index <=> root.blur-intensity-index;
+                                        selected(idx) => { root.blur-intensity-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Glass Tint Style"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Light Frosted", "Dark Frosted", "Clear"];
+                                        current-index <=> root.tint-style-index;
+                                        selected(idx) => { root.tint-style-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Animation Speed"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Off (0ms)", "Fast (120ms)", "Normal (220ms)", "Smooth (340ms)"];
+                                        current-index <=> root.animation-speed-index;
+                                        selected(idx) => { root.animation-speed-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Quick Bar Position"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Bottom Center", "Center", "Top Center"];
+                                        current-index <=> root.bar-position-index;
+                                        selected(idx) => { root.bar-position-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Edge Margin"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["16px", "28px", "48px", "64px"];
+                                        current-index <=> root.edge-margin-index;
+                                        selected(idx) => { root.edge-margin-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Hide Progress Delay"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["0.4s", "0.8s", "1.5s"];
+                                        current-index <=> root.progress-delay-index;
+                                        selected(idx) => { root.progress-delay-changed(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 3: DOWNLOADS
+                    // =========================================================
+                    if root.active-tab == 2: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: downloads-col.preferred-height;
+
+                        downloads-col := VerticalLayout {
+                            width: parent.width;
+                            spacing: 9px;
+                            padding-bottom: 6px;
+
+                            SettingCard {
+                                height: 74px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 9px;
+                                    padding-bottom: 9px;
+                                    spacing: 7px;
+                                    Text { text: "Download Folder"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 28px;
+                                            border-radius: 9px;
+                                            background: Theme.input-bg;
+                                            border-width: 1px;
+                                            border-color: Theme.border-subtle;
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                Text {
+                                                    text: root.download-directory;
+                                                    color: Theme.text-primary;
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                        GlassButton {
+                                            label: "Browse...";
+                                            compact: true;
+                                            clicked => { root.browse-folder-clicked(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Default Quality"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Best", "2160p", "1440p", "1080p", "720p", "480p", "Sound"];
+                                        current-index <=> root.default-quality-index;
+                                        selected(idx) => { root.default-quality-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            // Audio-Only Format + WAV Thumbnail Warning Box
+                            SettingCard {
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 8px;
+
+                                    Text { text: "Audio-Only Format"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+
+                                    GlassSegmented {
+                                        items: ["wav", "mp3", "m4a", "flac", "opus"];
+                                        current-index <=> root.audio-format-index;
+                                        selected(idx) => { root.audio-format-changed(idx); }
+                                    }
+
+                                    // Warning box when WAV is selected
+                                    if root.audio-format-index == 0: Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.status-warning-bg;
+                                        border-width: 1px;
+                                        border-color: #f59e0b66;
+
+                                        VerticalLayout {
+                                            padding: 10px;
+                                            spacing: 7px;
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                IconWarning {
+                                                    y: 1px;
+                                                    size: 15px;
+                                                    color: Theme.status-warning-fg;
+                                                }
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: "WAV format does not support embedding thumbnails. Please choose MP3, M4A, FLAC, or OPUS if you want cover art embedded.";
+                                                    color: Theme.status-warning-fg;
+                                                    font-size: 11.5px;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: end;
+
+                                                GlassButton {
+                                                    label: "Switch to MP3";
+                                                    compact: true;
+                                                    clicked => {
+                                                        root.audio-format-index = 1;
+                                                        root.audio-format-changed(1);
+                                                    }
+                                                }
+
+                                                GlassButton {
+                                                    label: "Switch to FLAC";
+                                                    compact: true;
+                                                    clicked => {
+                                                        root.audio-format-index = 3;
+                                                        root.audio-format-changed(3);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Preferred Video Container"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["auto", "mp4", "mkv", "webm"];
+                                        current-index <=> root.video-container-index;
+                                        selected(idx) => { root.video-container-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: root.filename-template-index == 3 ? 114px : 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Filename Template"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Title", "Uploader - Title", "Date - Title", "Custom"];
+                                        current-index <=> root.filename-template-index;
+                                        selected(idx) => { root.filename-template-changed(idx); }
+                                    }
+                                    if root.filename-template-index == 3: Rectangle {
+                                        height: 30px;
+                                        border-radius: 9px;
+                                        background: Theme.input-bg;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+                                        TextInput {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            text <=> root.custom-filename-template;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            edited => { root.custom-template-edited(self.text); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Quick Download (Skip Selection)"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Start downloading default quality immediately after analysis"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.quick-download;
+                                        toggled(v) => { root.quick-download-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Auto-Convert GIFs to .gif"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Automatically converts MP4 animations from X/Twitter, Tenor, etc. into real .gif files"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.auto-convert-gif;
+                                        toggled(v) => { root.auto-convert-gif-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Embed Metadata & Thumbnail"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Write title, artist tags, and cover artwork into media files"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.embed-metadata;
+                                        toggled(v) => { root.embed-metadata-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 52px;
+                                HorizontalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Embed Subtitles"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                        Text { text: "Embed available subtitle tracks into the output video"; color: Theme.text-secondary; font-size: 11px; }
+                                    }
+                                    GlassToggle {
+                                        y: (parent.height - self.height) / 2;
+                                        checked <=> root.embed-subtitles;
+                                        toggled(v) => { root.embed-subtitles-toggled(v); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Browser Cookies"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["None", "Chrome", "Edge", "Firefox", "Brave", "Opera"];
+                                        current-index <=> root.browser-cookies-index;
+                                        selected(idx) => { root.browser-cookies-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Max Concurrent Downloads"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["1", "2", "3", "4", "Unlimited"];
+                                        current-index <=> root.max-concurrent-index;
+                                        selected(idx) => { root.max-concurrent-changed(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 4: SYSTEM
+                    // =========================================================
+                    if root.active-tab == 3: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: system-col.preferred-height;
+
+                        system-col := VerticalLayout {
+                            width: parent.width;
+                            spacing: 9px;
+                            padding-bottom: 6px;
+
+                            HorizontalLayout {
+                                height: 28px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: "Core Tools";
+                                    color: Theme.text-secondary;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                GlassButton {
+                                    label: "Refresh";
+                                    compact: true;
+                                    clicked => { root.refresh-tools-clicked(); }
+                                }
+                            }
+
+                            for tool in root.core-tools: SettingCard {
+                                height: 48px;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 10px;
+
+                                    Rectangle {
+                                        width: 8px;
+                                        height: 8px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 4px;
+                                        background: tool.installed ? #22c55e : #ef4444;
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 1px;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text { text: tool.name; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                                            Text {
+                                                text: tool.version;
+                                                color: tool.installed ? Theme.text-secondary : Theme.status-error-fg;
+                                                font-size: 12px;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: tool.path;
+                                            color: Theme.text-muted;
+                                            font-size: 11px;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: root.ytdlp-update-status != "" ? 66px : 48px;
+                                VerticalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 5px;
+                                    alignment: center;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: "Keep yt-dlp up to date"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                                        GlassButton {
+                                            label: root.ytdlp-updating ? "Updating..." : "Update yt-dlp";
+                                            compact: true;
+                                            enabled: !root.ytdlp-updating;
+                                            clicked => { root.update-ytdlp-clicked(); }
+                                        }
+                                    }
+
+                                    if root.ytdlp-update-status != "": Text {
+                                        text: root.ytdlp-update-status;
+                                        color: Theme.text-secondary;
+                                        font-size: 11.5px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 10px;
+                                    padding-bottom: 10px;
+                                    spacing: 7px;
+                                    Text { text: "Speed Limit"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    GlassSegmented {
+                                        items: ["Unlimited", "2 MB/s", "5 MB/s", "10 MB/s", "25 MB/s"];
+                                        current-index <=> root.speed-limit-index;
+                                        selected(idx) => { root.speed-limit-changed(idx); }
+                                    }
+                                }
+                            }
+
+                            SettingCard {
+                                height: 74px;
+                                VerticalLayout {
+                                    padding-left: 15px;
+                                    padding-right: 15px;
+                                    padding-top: 9px;
+                                    padding-bottom: 9px;
+                                    spacing: 7px;
+                                    Text { text: "Extra yt-dlp Arguments"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                                    Rectangle {
+                                        height: 30px;
+                                        border-radius: 9px;
+                                        background: Theme.input-bg;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+                                        if root.extra-ytdlp-args == "": Text {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            text: "e.g. --sponsorblock-remove all --no-mtime";
+                                            color: Theme.text-muted;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        TextInput {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            text <=> root.extra-ytdlp-args;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            single-line: true;
+                                            edited => { root.extra-args-edited(self.text); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                GlassButton {
+                                    horizontal-stretch: 1;
+                                    label: "Open Downloads Folder";
+                                    clicked => { root.open-downloads-folder(); }
+                                }
+                                GlassButton {
+                                    horizontal-stretch: 1;
+                                    label: "Open Config Folder";
+                                    clicked => { root.open-config-folder(); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: end;
+                                padding-top: 4px;
+
+                                GlassButton {
+                                    label: root.confirm-reset-armed ? "Confirm Reset?" : "Reset to Defaults";
+                                    danger: root.confirm-reset-armed;
+                                    clicked => {
+                                        if (root.confirm-reset-armed) {
+                                            root.confirm-reset-armed = false;
+                                            root.reset-defaults-confirmed();
+                                        } else {
+                                            root.confirm-reset-armed = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

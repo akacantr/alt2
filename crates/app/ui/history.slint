@@ -1,0 +1,518 @@
+import { Theme } from "theme.slint";
+import { IconCheck, IconCross, IconPlay, IconFolder, IconSearch, IconRetry, IconCopy } from "icons.slint";
+import { GlassSurface } from "components/glass_surface.slint";
+import { GlassButton, GlassIconButton, GlassSegmented } from "components/glass_controls.slint";
+import { DualProgressBar } from "components/dual_progress.slint";
+
+export struct HistoryItem {
+    id: int,
+    title: string,
+    meta-line: string,
+    // 0=Queued, 1=Downloading, 2=Converting, 3=Completed, 4=Failed, 5=Cancelled
+    status: int,
+    status-label: string,
+    download-progress: float,
+    convert-progress: float,
+    error-summary: string,
+    error-detail: string,
+    has-thumbnail: bool,
+    thumbnail: image,
+    can-play: bool,
+    is-active: bool,
+}
+
+export component HistoryWindow inherits Window {
+    title: "alt2History";
+    icon: @image-url("icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+
+    width: 660px;
+    height: 540px;
+
+    in-out property <bool> is-open: false;
+    in-out property <duration> anim-duration: 220ms;
+    in-out property <image> backdrop-image;
+    in-out property <float> backdrop-luminance: 0.5;
+    in-out property <bool> blur-enabled: true;
+    in-out property <int> tint-style-index: 1;
+    // 0=All, 1=Active, 2=Completed, 3=Failed
+    in-out property <int> active-filter: 0;
+    in-out property <string> search-query: "";
+    in-out property <bool> has-any-records: false;
+    in-out property <[HistoryItem]> items: [];
+
+    callback close-requested();
+    callback filter-changed(int);
+    callback search-query-changed(string);
+    callback clear-finished-clicked();
+    callback play-clicked(int);
+    callback open-folder-clicked(int);
+    callback cancel-clicked(int);
+    callback retry-clicked(int);
+    callback copy-error-clicked(int);
+
+    public function focus-window() {
+        key-scope.focus();
+    }
+
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-requested();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            x: 0px;
+            y: root.is-open ? 0px : 10px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+            opacity: root.is-open ? 1.0 : 0.0;
+
+            animate opacity, y {
+                duration: root.anim-duration;
+                easing: ease-out;
+            }
+
+            GlassSurface {
+                width: parent.width;
+                height: parent.height;
+                backdrop-image: root.backdrop-image;
+                backdrop-luminance: root.backdrop-luminance;
+                blur-enabled: root.blur-enabled;
+                tint-style: root.tint-style-index;
+                offset-x: 0px;
+                offset-y: 0px;
+                window-width: root.width;
+                window-height: root.height;
+                radius: 22px;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    // =========================================================
+                    // HEADER
+                    // =========================================================
+                    HorizontalLayout {
+                        height: 30px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Download History";
+                            color: Theme.text-primary;
+                            font-size: 17px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+
+                            GlassButton {
+                                y: (parent.height - self.height) / 2;
+                                label: "Clear Finished";
+                                compact: true;
+                                clicked => { root.clear-finished-clicked(); }
+                            }
+
+                            GlassIconButton {
+                                y: (parent.height - self.height) / 2;
+                                size: 28px;
+                                clicked => { root.close-requested(); }
+                                IconCross {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    size: 13px;
+                                    color: Theme.text-primary;
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // FILTER PILLS + REAL-TIME SEARCH BOX
+                    // =========================================================
+                    HorizontalLayout {
+                        spacing: 10px;
+
+                        GlassSegmented {
+                            horizontal-stretch: 3;
+                            items: ["All", "Active", "Completed", "Failed"];
+                            current-index <=> root.active-filter;
+                            item-height: 28px;
+                            selected(idx) => { root.filter-changed(idx); }
+                        }
+
+                        // Real-time search input with vector IconSearch & Clear button
+                        Rectangle {
+                            horizontal-stretch: 2;
+                            height: 34px;
+                            border-radius: 12px;
+                            background: Theme.input-bg;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 7px;
+
+                                IconSearch {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 14px;
+                                    color: Theme.text-muted;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: transparent;
+
+                                    if root.search-query == "": Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "Search downloads...";
+                                        color: Theme.text-muted;
+                                        font-size: 12.5px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    TextInput {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text <=> root.search-query;
+                                        color: Theme.text-primary;
+                                        font-size: 12.5px;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        edited => { root.search-query-changed(self.text); }
+                                    }
+                                }
+
+                                if root.search-query != "": Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 10px;
+                                    background: clear-search.has-hover ? Theme.card-hover : transparent;
+
+                                    IconCross {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        size: 10px;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    clear-search := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.search-query = "";
+                                            root.search-query-changed("");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // EMPTY STATE
+                    // =========================================================
+                    if root.items.length == 0: Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.has-any-records ? "No matching downloads" : "No downloads yet";
+                            color: Theme.text-muted;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // =========================================================
+                    // SCROLLABLE HISTORY CARDS
+                    // =========================================================
+                    if root.items.length > 0: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: list-col.preferred-height;
+
+                        list-col := VerticalLayout {
+                            width: parent.width;
+                            spacing: 9px;
+                            padding-bottom: 6px;
+
+                            for item in root.items: Rectangle {
+                                border-radius: 14px;
+                                background: item.status == 4
+                                    ? Theme.status-error-bg
+                                    : Theme.card-bg;
+                                border-width: 1px;
+                                border-color: item.status == 4 ? #f8717166 : Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        alignment: stretch;
+
+                                        // 16:9 Rounded Thumbnail
+                                        Rectangle {
+                                            width: 96px;
+                                            height: 54px;
+                                            border-radius: 10px;
+                                            background: Theme.input-bg;
+                                            clip: true;
+
+                                            if item.has-thumbnail: Image {
+                                                source: item.thumbnail;
+                                                width: 100%;
+                                                height: 100%;
+                                                image-fit: cover;
+                                            }
+
+                                            if !item.has-thumbnail: IconPlay {
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                size: 18px;
+                                                color: Theme.text-muted;
+                                            }
+
+                                            Rectangle {
+                                                width: 100%;
+                                                height: 100%;
+                                                border-radius: 10px;
+                                                border-width: 1px;
+                                                border-color: Theme.border-subtle;
+                                                background: transparent;
+                                            }
+                                        }
+
+                                        // Title, Meta, Vector Status Badge
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 4px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: item.title;
+                                                color: Theme.text-primary;
+                                                font-size: 13.5px;
+                                                font-weight: 600;
+                                                overflow: elide;
+                                            }
+
+                                            Text {
+                                                text: item.meta-line;
+                                                color: Theme.text-secondary;
+                                                font-size: 11.5px;
+                                                overflow: elide;
+                                            }
+
+                                            HorizontalLayout {
+                                                alignment: start;
+                                                spacing: 6px;
+
+                                                Rectangle {
+                                                    height: 20px;
+                                                    border-radius: 10px;
+                                                    background: item.status == 3
+                                                        ? Theme.status-success-bg
+                                                        : (item.status == 4
+                                                            ? Theme.status-error-bg
+                                                            : (item.status == 5 ? Theme.status-warning-bg : Theme.status-info-bg));
+                                                    border-width: 1px;
+                                                    border-color: item.status == 3
+                                                        ? #4ade8066
+                                                        : (item.status == 4
+                                                            ? #f8717177
+                                                            : (item.status == 5 ? #fbbf2466 : #93c5fd66));
+
+                                                    HorizontalLayout {
+                                                        padding-left: 8px;
+                                                        padding-right: 8px;
+                                                        spacing: 5px;
+                                                        alignment: center;
+
+                                                        if item.status == 3: IconCheck {
+                                                            y: (parent.height - self.height) / 2;
+                                                            size: 11px;
+                                                            color: Theme.status-success-fg;
+                                                        }
+
+                                                        if item.status == 4 || item.status == 5: IconCross {
+                                                            y: (parent.height - self.height) / 2;
+                                                            size: 10px;
+                                                            color: item.status == 4 ? Theme.status-error-fg : Theme.status-warning-fg;
+                                                        }
+
+                                                        Text {
+                                                            text: item.status-label;
+                                                            color: item.status == 3
+                                                                ? Theme.status-success-fg
+                                                                : (item.status == 4
+                                                                    ? Theme.status-error-fg
+                                                                    : (item.status == 5 ? Theme.status-warning-fg : Theme.status-info-fg));
+                                                            font-size: 11px;
+                                                            font-weight: 600;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Right Vector Action Buttons: Play, Folder, or Cancel
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: end;
+
+                                            if !item.is-active: GlassIconButton {
+                                                y: (parent.height - self.height) / 2;
+                                                size: 30px;
+                                                enabled: item.can-play;
+                                                clicked => { root.play-clicked(item.id); }
+                                                IconPlay {
+                                                    x: (parent.width - self.width) / 2 + 1px;
+                                                    y: (parent.height - self.height) / 2;
+                                                    size: 13px;
+                                                    color: item.can-play ? Theme.text-primary : Theme.text-muted;
+                                                }
+                                            }
+
+                                            if !item.is-active: GlassIconButton {
+                                                y: (parent.height - self.height) / 2;
+                                                size: 30px;
+                                                clicked => { root.open-folder-clicked(item.id); }
+                                                IconFolder {
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    size: 14px;
+                                                    color: Theme.text-primary;
+                                                }
+                                            }
+
+                                            if item.is-active: GlassIconButton {
+                                                y: (parent.height - self.height) / 2;
+                                                size: 30px;
+                                                danger: true;
+                                                clicked => { root.cancel-clicked(item.id); }
+                                                IconCross {
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    size: 12px;
+                                                    color: #ffffff;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Live dual progress bar for active jobs
+                                    if item.is-active: DualProgressBar {
+                                        height: 6px;
+                                        download-progress: item.download-progress;
+                                        convert-progress: item.convert-progress;
+                                    }
+
+                                    // Clear error summary + Retry / Copy Error for failed or cancelled jobs
+                                    if item.status == 4 || item.status == 5: VerticalLayout {
+                                        spacing: 6px;
+
+                                        if item.error-summary != "": Text {
+                                            text: item.error-summary;
+                                            color: item.status == 4 ? Theme.status-error-fg : Theme.status-warning-fg;
+                                            font-size: 12px;
+                                            font-weight: 500;
+                                            wrap: word-wrap;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+
+                                            // Vector Retry button
+                                            Rectangle {
+                                                height: 26px;
+                                                border-radius: 9px;
+                                                background: retry-t.has-hover ? Theme.card-hover : Theme.input-bg;
+                                                border-width: 1px;
+                                                border-color: Theme.border-subtle;
+                                                HorizontalLayout {
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
+                                                    spacing: 5px;
+                                                    IconRetry {
+                                                        y: (parent.height - self.height) / 2;
+                                                        size: 12px;
+                                                        color: Theme.text-primary;
+                                                    }
+                                                    Text {
+                                                        text: "Retry";
+                                                        color: Theme.text-primary;
+                                                        font-size: 11.5px;
+                                                        font-weight: 500;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                                retry-t := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.retry-clicked(item.id); }
+                                                }
+                                            }
+
+                                            // Vector Copy Error button (for failed jobs)
+                                            if item.status == 4: Rectangle {
+                                                height: 26px;
+                                                border-radius: 9px;
+                                                background: copy-t.has-hover ? Theme.card-hover : Theme.input-bg;
+                                                border-width: 1px;
+                                                border-color: Theme.border-subtle;
+                                                HorizontalLayout {
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
+                                                    spacing: 5px;
+                                                    IconCopy {
+                                                        y: (parent.height - self.height) / 2;
+                                                        size: 12px;
+                                                        color: Theme.text-primary;
+                                                    }
+                                                    Text {
+                                                        text: "Copy Error";
+                                                        color: Theme.text-primary;
+                                                        font-size: 11.5px;
+                                                        font-weight: 500;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                                copy-t := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.copy-error-clicked(item.id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

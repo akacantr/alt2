@@ -12,17 +12,20 @@ path = "src/main.rs"
 alt2-core = { path = "../core" }
 slint = "1"
 arboard = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "fs", "io-util", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-semver = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rodio = { version = "0.20", default-features = false }
+rfd = { version = "0.15", default-features = false }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_Debug",
@@ -33,12 +36,6 @@ windows-sys = { version = "0.59", features = [
     "Win32_Globalization",
     "Win32_Storage_FileSystem",
     "Win32_System_Registry",
-] }
-windows = { version = "0.62.2", features = [
-    "ApplicationModel_DataTransfer",
-    "Foundation",
-    "Foundation_Collections",
-    "Win32_System_WinRT",
 ] }
 
 [build-dependencies]

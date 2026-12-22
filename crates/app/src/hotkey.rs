@@ -15,6 +15,7 @@ pub const MOD_DOUBLE_TAP: u8 = 16;
 pub const DOUBLE_ALT: u32 = 0;
 pub const DISABLED_SHORTCUT: u32 = u32::MAX;
 
+#[cfg(test)]
 const DOUBLE_TAP_WINDOW: Duration = Duration::from_millis(450);
 const MAX_HOLD: Duration = Duration::from_millis(350);
 const POLL_INTERVAL: Duration = Duration::from_millis(8);
@@ -40,7 +41,13 @@ struct TapDetector {
 }
 
 impl TapDetector {
-    fn update(&mut self, alt_down: bool, another_key_down: bool, now: Instant) -> bool {
+    fn update(
+        &mut self,
+        alt_down: bool,
+        another_key_down: bool,
+        now: Instant,
+        double_tap_window: Duration,
+    ) -> bool {
         if alt_down {
             if self.down_since.is_none() {
                 self.down_since = Some(now);
@@ -54,7 +61,7 @@ impl TapDetector {
         let Some(down_since) = self.down_since.take() else {
             if self
                 .last_tap
-                .is_some_and(|last| now.duration_since(last) > DOUBLE_TAP_WINDOW)
+                .is_some_and(|last| now.duration_since(last) > double_tap_window)
             {
                 self.last_tap = None;
             }
@@ -69,7 +76,7 @@ impl TapDetector {
         }
 
         match self.last_tap.take() {
-            Some(last) if now.duration_since(last) <= DOUBLE_TAP_WINDOW => true,
+            Some(last) if now.duration_since(last) <= double_tap_window => true,
             _ => {
                 self.last_tap = Some(now);
                 false
@@ -78,12 +85,15 @@ impl TapDetector {
     }
 }
 
+#[allow(dead_code)]
 pub fn encode_shortcut(virtual_key: u16, modifiers: u8) -> u32 {
     ((modifiers as u32) << 16) | virtual_key as u32
 }
 
 pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
     shortcut: Arc<AtomicU32>,
+    enabled: Arc<AtomicBool>,
+    double_tap_window_ms: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     mut on_trigger: F,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -94,6 +104,15 @@ pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
             let mut current_shortcut = shortcut.load(Ordering::Relaxed);
             let mut edge_detector = KeyEdgeDetector::default();
             while !stop.load(Ordering::Acquire) {
+                if !enabled.load(Ordering::Acquire) {
+                    detector = TapDetector::default();
+                    edge_detector = KeyEdgeDetector::default();
+                    thread::sleep(POLL_INTERVAL);
+                    continue;
+                }
+                let tap_window = Duration::from_millis(
+                    double_tap_window_ms.load(Ordering::Relaxed).clamp(150, 1000) as u64,
+                );
                 let configured = shortcut.load(Ordering::Relaxed);
                 if configured != current_shortcut {
                     current_shortcut = configured;
@@ -109,7 +128,15 @@ pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
                 } else if current_shortcut == DOUBLE_ALT {
                     let alt_down = key_down(VK_LMENU) || key_down(VK_RMENU);
                     let another_key_down = alt_down && any_other_key_down();
-                    if detector.update(alt_down, another_key_down, Instant::now()) {
+                    if detector.update(alt_down, another_key_down, Instant::now(), tap_window) {
+                        // Wait briefly until both Alt keys are physically released so no
+                        // stray Alt state leaks into the newly focused Quick Bar window.
+                        let wait_start = Instant::now();
+                        while (key_down(VK_LMENU) || key_down(VK_RMENU))
+                            && wait_start.elapsed() < Duration::from_millis(80)
+                        {
+                            thread::sleep(Duration::from_millis(4));
+                        }
                         on_trigger();
                     }
                 } else {
@@ -122,6 +149,7 @@ pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
                             key_down(virtual_key),
                             any_key_down_excluding(virtual_key) || !modifiers_match,
                             Instant::now(),
+                            tap_window,
                         ) {
                             on_trigger();
                         }
@@ -185,8 +213,13 @@ mod tests {
     use super::*;
 
     fn tap(detector: &mut TapDetector, start: Instant) -> bool {
-        assert!(!detector.update(true, false, start));
-        detector.update(false, false, start + Duration::from_millis(50))
+        assert!(!detector.update(true, false, start, DOUBLE_TAP_WINDOW));
+        detector.update(
+            false,
+            false,
+            start + Duration::from_millis(50),
+            DOUBLE_TAP_WINDOW,
+        )
     }
 
     #[test]
@@ -202,11 +235,26 @@ mod tests {
     fn held_or_modified_alt_does_not_trigger() {
         let mut detector = TapDetector::default();
         let start = Instant::now();
-        assert!(!detector.update(true, true, start));
-        assert!(!detector.update(false, false, start + Duration::from_millis(50)));
+        assert!(!detector.update(true, true, start, DOUBLE_TAP_WINDOW));
+        assert!(!detector.update(
+            false,
+            false,
+            start + Duration::from_millis(50),
+            DOUBLE_TAP_WINDOW
+        ));
 
-        assert!(!detector.update(true, false, start + Duration::from_millis(100)));
-        assert!(!detector.update(false, false, start + Duration::from_millis(500)));
+        assert!(!detector.update(
+            true,
+            false,
+            start + Duration::from_millis(100),
+            DOUBLE_TAP_WINDOW
+        ));
+        assert!(!detector.update(
+            false,
+            false,
+            start + Duration::from_millis(500),
+            DOUBLE_TAP_WINDOW
+        ));
     }
 
     #[test]
@@ -215,8 +263,18 @@ mod tests {
         let start = Instant::now();
 
         assert!(!tap(&mut detector, start));
-        assert!(!detector.update(true, true, start + Duration::from_millis(100)));
-        assert!(!detector.update(false, false, start + Duration::from_millis(140)));
+        assert!(!detector.update(
+            true,
+            true,
+            start + Duration::from_millis(100),
+            DOUBLE_TAP_WINDOW
+        ));
+        assert!(!detector.update(
+            false,
+            false,
+            start + Duration::from_millis(140),
+            DOUBLE_TAP_WINDOW
+        ));
         assert!(!tap(&mut detector, start + Duration::from_millis(200)));
         assert!(tap(&mut detector, start + Duration::from_millis(300)));
     }
@@ -229,8 +287,18 @@ mod tests {
         // First press has the expected modifier held.
         assert!(!tap(&mut detector, start));
         // The second press starts without it, so this cannot complete the pair.
-        assert!(!detector.update(true, true, start + Duration::from_millis(100)));
-        assert!(!detector.update(false, false, start + Duration::from_millis(140)));
+        assert!(!detector.update(
+            true,
+            true,
+            start + Duration::from_millis(100),
+            DOUBLE_TAP_WINDOW
+        ));
+        assert!(!detector.update(
+            false,
+            false,
+            start + Duration::from_millis(140),
+            DOUBLE_TAP_WINDOW
+        ));
         // A fresh pair with the modifier held for both presses succeeds.
         assert!(!tap(&mut detector, start + Duration::from_millis(200)));
         assert!(tap(&mut detector, start + Duration::from_millis(300)));
@@ -257,8 +325,11 @@ mod tests {
     #[test]
     fn shortcut_monitor_stops_and_can_be_joined() {
         let stop = Arc::new(AtomicBool::new(false));
+        let enabled = Arc::new(AtomicBool::new(true));
+        let window_ms = Arc::new(AtomicU32::new(450));
         let shortcut = Arc::new(AtomicU32::new(DISABLED_SHORTCUT));
-        let monitor = spawn_shortcut_monitor(shortcut, Arc::clone(&stop), || {}).unwrap();
+        let monitor =
+            spawn_shortcut_monitor(shortcut, enabled, window_ms, Arc::clone(&stop), || {}).unwrap();
 
         stop.store(true, Ordering::Release);
         assert!(monitor.join().is_ok());

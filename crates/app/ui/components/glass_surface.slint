@@ -1,0 +1,82 @@
+import { Theme } from "../theme.slint";
+
+export component GlassSurface inherits Rectangle {
+    in property <image> backdrop-image;
+    in property <bool> blur-enabled: true;
+    // 0 = Light Frosted, 1 = Dark Frosted, 2 = Clear
+    in property <int> tint-style: 1;
+    // Average perceived luminance of the captured backdrop (0.0 black .. 1.0 white)
+    in property <float> backdrop-luminance: 0.5;
+    in property <length> offset-x: 0px;
+    in property <length> offset-y: 0px;
+    in property <length> window-width: 620px;
+    in property <length> window-height: 420px;
+    in property <length> radius: 22px;
+
+    // Effective light surface when global Theme is Light or user explicitly picks Light Frosted
+    property <bool> light-glass: Theme.is-light || root.tint-style == 0;
+
+    // Adaptive contrast scrim:
+    // - Dark glass over bright backdrop (lum > 0.55): ramps 0.45 -> 0.78
+    // - Light glass over dark backdrop (lum < 0.45): ramps 0.58 -> 0.86
+    // - Clear glass uses a gentler base that still boosts on extreme backgrounds
+    property <float> clamped-lum: clamp(root.backdrop-luminance, 0.0, 1.0);
+    property <float> adaptive-alpha: !root.blur-enabled
+        ? 0.92
+        : (root.light-glass
+            ? (root.clamped-lum < 0.45
+                ? 0.58 + ((0.45 - root.clamped-lum) / 0.45) * 0.28
+                : (root.tint-style == 2 ? 0.42 : 0.58))
+            : (root.clamped-lum > 0.55
+                ? 0.45 + ((root.clamped-lum - 0.55) / 0.45) * 0.33
+                : (root.tint-style == 2 ? 0.24 : 0.45)));
+
+    border-radius: root.radius;
+    background: transparent;
+    clip: true;
+
+    // Coordinate-matched blurred desktop snapshot (skipped when blur is Off)
+    if root.blur-enabled: Image {
+        source: root.backdrop-image;
+        x: -root.offset-x;
+        y: -root.offset-y;
+        width: root.window-width;
+        height: root.window-height;
+        image-fit: fill;
+    }
+
+    // Adaptive frosted contrast scrim
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: root.light-glass ? #f4f6fa : #12151e;
+        opacity: root.adaptive-alpha;
+    }
+
+    // Subtle top specular highlight for glass depth
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: root.light-glass
+            ? @linear-gradient(180deg, #ffffff4d 0%, #ffffff00 45%)
+            : @linear-gradient(180deg, #ffffff22 0%, #ffffff00 40%);
+    }
+
+    // Foreground slot
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        @children
+    }
+
+    // Crisp 1px luminous glass rim
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: transparent;
+    }
+}

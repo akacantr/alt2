@@ -1,0 +1,34 @@
+export global Theme {
+    in-out property <bool> is-light: false;
+
+    out property <color> surface-tint: root.is-light ? #f4f6facc : #141720b8;
+    out property <color> card-bg: root.is-light ? #ffffff8c : #0f121a59;
+    out property <color> card-hover: root.is-light ? #14161c18 : #ffffff24;
+    out property <color> input-bg: root.is-light ? #ffffffb3 : #0c0e156e;
+    out property <color> border-subtle: root.is-light ? #14161c22 : #ffffff26;
+    out property <color> border-strong: root.is-light ? #14161c3d : #ffffff54;
+
+    out property <color> text-primary: root.is-light ? #14161c : #ffffff;
+    out property <color> text-secondary: root.is-light ? #14161cb3 : #ffffffb3;
+    out property <color> text-muted: root.is-light ? #14161c80 : #ffffff7a;
+
+    out property <color> accent: root.is-light ? #14161c : #ffffff;
+    out property <color> accent-text: root.is-light ? #ffffff : #14161c;
+    out property <color> pill-active-bg: root.is-light ? #ffffffeb : #ffffff36;
+
+    out property <color> progress-track: root.is-light ? #14161c2b : #0d101799;
+    out property <color> progress-download: root.is-light ? #14161c6e : #ffffff75;
+    out property <color> progress-convert: root.is-light ? #14161c : #ffffff;
+
+    out property <color> status-success-bg: root.is-light ? #16a34a24 : #22c55e33;
+    out property <color> status-success-fg: root.is-light ? #15803d : #86efac;
+    out property <color> status-error-bg: root.is-light ? #dc262624 : #ef444438;
+    out property <color> status-error-fg: root.is-light ? #b91c1c : #fca5a5;
+    out property <color> status-warning-bg: root.is-light ? #d9770626 : #f59e0b33;
+    out property <color> status-warning-fg: root.is-light ? #b45309 : #fcd34d;
+    out property <color> status-info-bg: root.is-light ? #2563eb22 : #60a5fa33;
+    out property <color> status-info-fg: root.is-light ? #1d4ed8 : #bfdbfe;
+
+    out property <color> hud-capsule-bg: root.is-light ? #f4f6fae8 : #11141ce6;
+    out property <color> hud-capsule-border: root.is-light ? #14161c2e : #ffffff33;
+}

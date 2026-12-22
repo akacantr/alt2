@@ -1,0 +1,170 @@
+import { Theme } from "../theme.slint";
+
+export component GlassToggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked
+        ? Theme.accent
+        : (Theme.is-light ? #14161c24 : #ffffff24);
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border-strong;
+
+    animate background { duration: 140ms; easing: ease-out; }
+    animate border-color { duration: 140ms; easing: ease-out; }
+
+    Rectangle {
+        x: root.checked ? 20px : 2px;
+        y: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? Theme.accent-text : Theme.text-primary;
+
+        animate x { duration: 140ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component GlassButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: root.compact ? 28px : 34px;
+    border-radius: root.compact ? 9px : 11px;
+    background: !root.enabled
+        ? (Theme.is-light ? #14161c0a : #ffffff10)
+        : (root.danger
+            ? (touch.pressed ? #ef4444a6 : (touch.has-hover ? #ef444480 : #ef444459))
+            : (Theme.is-light
+                ? (touch.pressed ? #14161c2e : (touch.has-hover ? #14161c1f : #14161c12))
+                : (touch.pressed ? #ffffff3d : (touch.has-hover ? #ffffff2e : #ffffff1c))));
+    border-width: 1px;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : (root.danger ? #fca5a588 : Theme.border-strong);
+
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: root.compact ? 11px : 14px;
+        padding-right: root.compact ? 11px : 14px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: !root.enabled
+                ? Theme.text-muted
+                : (root.danger ? #ffffff : Theme.text-primary);
+            font-size: root.compact ? 12px : 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component GlassIconButton inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    in property <length> size: 28px;
+    callback clicked();
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: !root.enabled
+        ? (Theme.is-light ? #14161c0a : #ffffff0d)
+        : (root.danger
+            ? (touch.pressed ? #ef4444a6 : (touch.has-hover ? #ef444480 : #ef444440))
+            : (Theme.is-light
+                ? (touch.pressed ? #14161c2e : (touch.has-hover ? #14161c1f : #14161c12))
+                : (touch.pressed ? #ffffff38 : (touch.has-hover ? #ffffff26 : #ffffff16))));
+    border-width: 1px;
+    border-color: !root.enabled
+        ? Theme.border-subtle
+        : (root.danger ? #f8717180 : Theme.border-subtle);
+
+    animate background { duration: 120ms; }
+
+    @children
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component GlassSegmented inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current-index: 0;
+    in property <length> item-height: 28px;
+    callback selected(int);
+
+    height: root.item-height + 6px;
+    border-radius: 12px;
+    background: Theme.input-bg;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+
+        for label[idx] in root.items: Rectangle {
+            horizontal-stretch: 1;
+            height: root.item-height;
+            border-radius: 9px;
+            background: idx == root.current-index
+                ? Theme.pill-active-bg
+                : (seg-touch.has-hover ? Theme.card-hover : transparent);
+            border-width: idx == root.current-index ? 1px : 0px;
+            border-color: Theme.border-strong;
+
+            animate background { duration: 140ms; }
+
+            Text {
+                width: 100%;
+                height: 100%;
+                text: label;
+                color: idx == root.current-index ? Theme.text-primary : Theme.text-secondary;
+                font-size: 12px;
+                font-weight: idx == root.current-index ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            seg-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.current-index != idx) {
+                        root.current-index = idx;
+                        root.selected(idx);
+                    }
+                }
+            }
+        }
+    }
+}

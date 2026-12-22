@@ -1,0 +1,40 @@
+export component LoadingBars inherits Rectangle {
+    in property <bool> active: false;
+    in property <color> bar-color: #14161c;
+
+    width: 18px;
+    height: 18px;
+    background: transparent;
+
+    property <angle> phase: root.active ? ((animation-tick() / 1ms) * 0.45deg) : 0deg;
+
+    // Bar 1
+    Rectangle {
+        x: 2px;
+        width: 3px;
+        height: root.active ? (5px + 11px * (0.5 + 0.5 * Math.sin(root.phase))) : 10px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 1.5px;
+        background: root.bar-color;
+    }
+
+    // Bar 2 (phase-shifted)
+    Rectangle {
+        x: 7.5px;
+        width: 3px;
+        height: root.active ? (5px + 11px * (0.5 + 0.5 * Math.sin(root.phase - 100deg))) : 14px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 1.5px;
+        background: root.bar-color;
+    }
+
+    // Bar 3 (phase-shifted)
+    Rectangle {
+        x: 13px;
+        width: 3px;
+        height: root.active ? (5px + 11px * (0.5 + 0.5 * Math.sin(root.phase - 200deg))) : 10px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 1.5px;
+        background: root.bar-color;
+    }
+}

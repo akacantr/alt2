@@ -537,7 +537,7 @@ pub async fn download_direct_controlled_limited(
                         let elapsed = started.elapsed().as_secs_f64().max(0.001);
                         let speed = format_bytes(downloaded as f64 / elapsed);
                         let eta = total.filter(|size| downloaded < *size).map(|size| format_duration(((size - downloaded) as f64 / (downloaded as f64 / elapsed).max(1.0)) as u64)).unwrap_or_default();
-                        on_progress(Progress { percent: percent.clamp(0.0, 100.0), speed: format!("{speed}/s"), eta, playlist_index: None, playlist_count: None, format_id: None, video_completed: false });
+                        on_progress(Progress { percent: percent.clamp(0.0, 100.0), speed: format!("{speed}/s"), eta, playlist_index: None, playlist_count: None, format_id: None, video_completed: false, postprocessing: false, postprocess_time_secs: None });
                     }
                     Ok(None) => break,
                     Err(error) => {

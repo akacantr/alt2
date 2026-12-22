@@ -11,6 +11,7 @@ pub use direct::{
     DirectFileInfo,
 };
 pub use ytdlp::{
-    cleanup_ytdlp_job, quality_options, DownloadJob, MediaInfo, PlaylistEntry, Progress,
+    build_gif_ffmpeg_args, cleanup_ytdlp_job, convert_to_gif, parse_extra_args_str,
+    quality_options, DownloadJob, DownloadOptions, MediaInfo, PlaylistEntry, Progress,
     QualityOption, YtDlp, YtDlpError,
 };

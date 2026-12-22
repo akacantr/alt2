@@ -1,0 +1,663 @@
+import { Theme } from "theme.slint";
+import { IconCheck, IconCross, IconPlay, IconWarning, IconRetry, IconCopy } from "icons.slint";
+import { GlassSurface } from "components/glass_surface.slint";
+import { LoadingBars } from "components/loading_bars.slint";
+export { Theme } from "theme.slint";
+export { SettingsWindow, ToolStatusItem } from "settings.slint";
+export { DownloadHudWindow, HudItem } from "download_hud.slint";
+export { HistoryWindow, HistoryItem } from "history.slint";
+
+export enum AppPhase {
+    idle,
+    analyzing,
+    selecting,
+}
+
+export struct FormatItem {
+    label: string,
+    is-default: bool,
+    is-audio-only: bool,
+}
+
+export component AppWindow inherits Window {
+    title: "alt2Window";
+    icon: @image-url("icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+
+    // Fixed maximum container dimensions — never resized at runtime to avoid flicker
+    width: 620px;
+    height: 420px;
+
+    in-out property <AppPhase> phase: AppPhase.idle;
+    in-out property <bool> is-open: false;
+    in-out property <duration> anim-duration: 220ms;
+    in-out property <image> backdrop-image;
+    in-out property <float> backdrop-luminance: 0.5;
+    in-out property <bool> blur-enabled: true;
+    // 0 = Light Frosted, 1 = Dark Frosted, 2 = Clear
+    in-out property <int> tint-style: 1;
+    in-out property <string> link-text: "";
+
+    // Actionable Error Banner state
+    in-out property <bool> has-error: false;
+    in-out property <string> error-summary: "";
+    in-out property <string> error-detail: "";
+
+    // Stage 3: Media preview & format selection
+    in-out property <image> media-thumbnail;
+    in-out property <bool> has-thumbnail: false;
+    in-out property <string> media-info-line: "";
+    in-out property <[FormatItem]> format-items: [];
+    in-out property <int> selected-index: 0;
+
+    callback submit-link(string);
+    callback select-format(int);
+    callback cancel-selection();
+    callback retry-error();
+    callback copy-error();
+    callback dismiss-error();
+    callback dismissed();
+
+    public function focus-input() {
+        url-input.focus();
+        url-input.select-all();
+    }
+
+    public function focus-scope() {
+        key-scope.focus();
+    }
+
+    // Geometry constants (all relative to the fixed 620x420 window)
+    property <length> panel-x: 10px;
+    property <length> panel-width: root.width - 20px;
+    property <length> bottom-bar-height: 62px;
+    property <length> bottom-margin: 10px;
+    property <length> bottom-bar-y: root.height - root.bottom-bar-height - root.bottom-margin;
+    property <length> panel-gap: 10px;
+    property <length> list-row-height: 40px;
+    property <length> list-padding: 8px;
+    property <length> list-height: min(root.format-items.length * root.list-row-height + root.list-padding * 2, 318px);
+    property <length> list-y: root.bottom-bar-y - root.panel-gap - root.list-height;
+    property <length> error-height: 122px;
+    property <length> error-y: root.bottom-bar-y - root.panel-gap - root.error-height;
+
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.phase == AppPhase.selecting || root.phase == AppPhase.analyzing) {
+                    root.cancel-selection();
+                } else if (root.has-error) {
+                    root.dismiss-error();
+                } else {
+                    root.dismissed();
+                }
+                return accept;
+            }
+            if (root.phase == AppPhase.selecting && root.format-items.length > 0) {
+                if (event.text == Key.DownArrow) {
+                    root.selected-index = mod(root.selected-index + 1, root.format-items.length);
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    root.selected-index = mod(root.selected-index - 1 + root.format-items.length, root.format-items.length);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.select-format(root.selected-index);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        // Root animated wrapper: smooth fade + subtle vertical slide on open/close
+        Rectangle {
+            x: 0px;
+            y: root.is-open ? 0px : 10px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+            opacity: root.is-open ? 1.0 : 0.0;
+
+            animate opacity, y {
+                duration: root.anim-duration;
+                easing: ease-out;
+            }
+
+            // Transparent outside-click dismissal layer
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                clicked => {
+                    if (root.phase == AppPhase.selecting) {
+                        root.cancel-selection();
+                    } else {
+                        root.dismissed();
+                    }
+                }
+            }
+
+            // =====================================================================
+            // ACTIONABLE ERROR BANNER (Glass Card above bottom bar)
+            // =====================================================================
+            GlassSurface {
+                property <bool> error-active: root.has-error && root.phase == AppPhase.idle;
+                x: root.panel-x;
+                y: self.error-active ? root.error-y : root.error-y + 10px;
+                width: root.panel-width;
+                height: root.error-height;
+                opacity: self.error-active ? 1.0 : 0.0;
+                visible: self.opacity > 0.01;
+                backdrop-image: root.backdrop-image;
+                backdrop-luminance: root.backdrop-luminance;
+                blur-enabled: root.blur-enabled;
+                tint-style: root.tint-style;
+                offset-x: self.x;
+                offset-y: self.y;
+                window-width: root.width;
+                window-height: root.height;
+                radius: 18px;
+
+                animate opacity, y {
+                    duration: root.anim-duration;
+                    easing: ease-out;
+                }
+
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 18px;
+                    background: Theme.status-error-bg;
+                    border-width: 1px;
+                    border-color: #f871718c;
+                }
+
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                }
+
+                VerticalLayout {
+                    padding: 13px;
+                    spacing: 7px;
+
+                    HorizontalLayout {
+                        spacing: 9px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+
+                            IconWarning {
+                                y: (parent.height - self.height) / 2;
+                                size: 18px;
+                                color: Theme.status-error-fg;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.error-summary;
+                                color: Theme.text-primary;
+                                font-size: 13.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        // Dismiss (IconCross)
+                        Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 12px;
+                            background: err-close.has-hover ? Theme.card-hover : Theme.input-bg;
+
+                            IconCross {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                size: 11px;
+                                color: Theme.text-primary;
+                            }
+
+                            err-close := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.dismiss-error(); }
+                            }
+                        }
+                    }
+
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: err-detail-txt.preferred-height;
+
+                        err-detail-txt := Text {
+                            width: parent.width;
+                            text: root.error-detail;
+                            color: Theme.status-error-fg;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+
+                        Rectangle {
+                            height: 26px;
+                            border-radius: 9px;
+                            background: cp-t.has-hover ? Theme.card-hover : Theme.input-bg;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                IconCopy {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 12px;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: "Copy Error";
+                                    color: Theme.text-primary;
+                                    font-size: 11.5px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            cp-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.copy-error(); }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 26px;
+                            border-radius: 9px;
+                            background: rt-t.has-hover ? Theme.card-hover : Theme.input-bg;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                IconRetry {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 12px;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: "Retry";
+                                    color: Theme.text-primary;
+                                    font-size: 11.5px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            rt-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.retry-error(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =====================================================================
+            // STAGE 3: Upper Format List Glass Panel (cross-fade + slide up)
+            // =====================================================================
+            GlassSurface {
+                property <bool> list-active: root.phase == AppPhase.selecting && root.format-items.length > 0;
+                x: root.panel-x;
+                y: self.list-active ? root.list-y : root.list-y + 12px;
+                width: root.panel-width;
+                height: root.list-height;
+                opacity: self.list-active ? 1.0 : 0.0;
+                visible: self.opacity > 0.01;
+                backdrop-image: root.backdrop-image;
+                backdrop-luminance: root.backdrop-luminance;
+                blur-enabled: root.blur-enabled;
+                tint-style: root.tint-style;
+                offset-x: self.x;
+                offset-y: self.y;
+                window-width: root.width;
+                window-height: root.height;
+                radius: 20px;
+
+                animate opacity, y {
+                    duration: root.anim-duration;
+                    easing: ease-out;
+                }
+
+                Flickable {
+                    x: root.list-padding;
+                    y: root.list-padding;
+                    width: parent.width - root.list-padding * 2;
+                    height: parent.height - root.list-padding * 2;
+                    content-height: root.format-items.length * root.list-row-height;
+                    content-width: self.width;
+
+                    for item[idx] in root.format-items: Rectangle {
+                        x: 0px;
+                        y: idx * root.list-row-height;
+                        width: parent.width;
+                        height: root.list-row-height;
+                        border-radius: 12px;
+                        background: row-touch.has-hover || idx == root.selected-index
+                            ? Theme.card-hover
+                            : (item.is-default ? Theme.card-bg : transparent);
+
+                        animate background { duration: 120ms; }
+
+                        if item.is-audio-only && idx > 0: Rectangle {
+                            x: 12px;
+                            y: 0px;
+                            width: parent.width - 24px;
+                            height: 1px;
+                            background: Theme.border-subtle;
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            alignment: space-between;
+
+                            Text {
+                                text: item.label;
+                                color: item.is-default || row-touch.has-hover || idx == root.selected-index
+                                    ? Theme.text-primary
+                                    : Theme.text-secondary;
+                                font-size: 14px;
+                                font-weight: item.is-default ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if item.is-default: Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 3px;
+                                background: Theme.text-secondary;
+                            }
+                        }
+
+                        row-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-format(idx); }
+                            moved => { root.selected-index = idx; }
+                        }
+                    }
+                }
+            }
+
+            // =====================================================================
+            // STAGES 1, 2, 3: Bottom Frosted Glass Bar
+            // =====================================================================
+            GlassSurface {
+                x: root.panel-x;
+                y: root.bottom-bar-y;
+                width: root.panel-width;
+                height: root.bottom-bar-height;
+                backdrop-image: root.backdrop-image;
+                backdrop-luminance: root.backdrop-luminance;
+                blur-enabled: root.blur-enabled;
+                tint-style: root.tint-style;
+                offset-x: self.x;
+                offset-y: self.y;
+                window-width: root.width;
+                window-height: root.height;
+                radius: 31px;
+
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                }
+
+                HorizontalLayout {
+                    padding-left: root.phase == AppPhase.selecting ? 12px : 22px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    alignment: stretch;
+
+                    // --- Center Content Area ---
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: transparent;
+
+                        // STAGE 1: Link Input
+                        Rectangle {
+                            opacity: root.phase == AppPhase.idle ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            width: 100%;
+                            height: 100%;
+                            background: transparent;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+
+                            if root.link-text == "": Text {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                text: "Paste a link to download...";
+                                color: Theme.text-muted;
+                                font-size: 15px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            url-input := TextInput {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                text <=> root.link-text;
+                                read-only: root.phase != AppPhase.idle;
+                                color: Theme.text-primary;
+                                font-size: 15px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                selection-background-color: Theme.is-light ? #14161c33 : #ffffff44;
+                                selection-foreground-color: Theme.text-primary;
+                                edited => {
+                                    if (root.has-error) {
+                                        root.dismiss-error();
+                                    }
+                                }
+                                accepted => {
+                                    if (root.phase == AppPhase.idle) {
+                                        root.submit-link(root.link-text);
+                                    }
+                                }
+                            }
+                        }
+
+                        // STAGE 2: Analyzing Link
+                        Text {
+                            opacity: root.phase == AppPhase.analyzing ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            width: 100%;
+                            height: 100%;
+                            text: "Analyzing link...";
+                            color: Theme.text-secondary;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                            overflow: elide;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+                        }
+
+                        // STAGE 3: Media Info Card
+                        Rectangle {
+                            opacity: root.phase == AppPhase.selecting ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            width: 100%;
+                            height: 100%;
+                            background: transparent;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+
+                            HorizontalLayout {
+                                width: 100%;
+                                height: 100%;
+                                spacing: 12px;
+                                alignment: stretch;
+
+                                Rectangle {
+                                    width: 64px;
+                                    height: 38px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 10px;
+                                    background: Theme.input-bg;
+                                    clip: true;
+
+                                    if root.has-thumbnail: Image {
+                                        source: root.media-thumbnail;
+                                        width: 100%;
+                                        height: 100%;
+                                        image-fit: cover;
+                                    }
+
+                                    if !root.has-thumbnail: IconPlay {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        size: 14px;
+                                        color: Theme.text-muted;
+                                    }
+
+                                    Rectangle {
+                                        width: 100%;
+                                        height: 100%;
+                                        border-radius: 10px;
+                                        border-width: 1px;
+                                        border-color: Theme.border-subtle;
+                                        background: transparent;
+                                    }
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.media-info-line;
+                                    color: Theme.text-primary;
+                                    font-size: 14px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    // --- Right-side Circular Action / Status Indicator ---
+                    Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 19px;
+                        background: Theme.accent;
+                        opacity: root.phase == AppPhase.idle && submit-touch.has-hover ? 0.88 : 1.0;
+
+                        animate opacity { duration: 120ms; }
+
+                        IconCheck {
+                            opacity: root.phase == AppPhase.idle ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            size: 18px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            color: Theme.accent-text;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+                        }
+
+                        submit-touch := TouchArea {
+                            enabled: root.phase == AppPhase.idle;
+                            mouse-cursor: root.phase == AppPhase.idle ? pointer : default;
+                            clicked => {
+                                if (root.phase == AppPhase.idle) {
+                                    root.submit-link(root.link-text);
+                                }
+                            }
+                        }
+
+                        LoadingBars {
+                            opacity: root.phase == AppPhase.analyzing ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            active: root.phase == AppPhase.analyzing;
+                            bar-color: Theme.accent-text;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+                        }
+
+                        Rectangle {
+                            opacity: root.phase == AppPhase.selecting ? 1.0 : 0.0;
+                            visible: self.opacity > 0.01;
+                            x: (parent.width - 18px) / 2;
+                            y: (parent.height - 4px) / 2;
+                            width: 18px;
+                            height: 4px;
+                            background: transparent;
+
+                            animate opacity { duration: root.anim-duration; easing: ease-out; }
+
+                            HorizontalLayout {
+                                spacing: 3px;
+                                alignment: center;
+                                Rectangle { width: 4px; height: 4px; border-radius: 2px; background: Theme.accent-text; }
+                                Rectangle { width: 4px; height: 4px; border-radius: 2px; background: Theme.accent-text; }
+                                Rectangle { width: 4px; height: 4px; border-radius: 2px; background: Theme.accent-text; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DownloadTray inherits SystemTrayIcon {
+    icon: @image-url("tray-icon.svg");
+    tooltip: "alt²";
+    clicked => { root.open-bar(); }
+
+    callback open-bar();
+    callback open-history();
+    callback open-downloads-folder();
+    callback open-settings();
+    callback quit-requested();
+
+    Menu {
+        MenuItem {
+            title: "Open alt²";
+            activated => { root.open-bar(); }
+        }
+        MenuItem {
+            title: "Download History...";
+            activated => { root.open-history(); }
+        }
+        MenuItem {
+            title: "Open Downloads Folder";
+            activated => { root.open-downloads-folder(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Settings...";
+            activated => { root.open-settings(); }
+        }
+        MenuItem {
+            title: "Quit";
+            activated => { root.quit-requested(); }
+        }
+    }
+}
