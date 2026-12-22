@@ -137,8 +137,7 @@ pub fn open_in_explorer_select(file_path: Option<&Path>, fallback_dir: &Path) {
 /// Returns `true` for Light mode, `false` for Dark mode (or if unreadable).
 pub fn windows_uses_light_theme() -> bool {
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, KEY_QUERY_VALUE,
-        REG_DWORD,
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, KEY_QUERY_VALUE, REG_DWORD,
     };
 
     let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");

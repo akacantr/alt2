@@ -12,7 +12,10 @@ pub enum JobStatus {
     Queued,
     Downloading,
     Converting,
-    Failed { summary: String, expires_at: Instant },
+    Failed {
+        summary: String,
+        expires_at: Instant,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -111,7 +111,9 @@ pub fn spawn_shortcut_monitor<F: FnMut() + Send + 'static>(
                     continue;
                 }
                 let tap_window = Duration::from_millis(
-                    double_tap_window_ms.load(Ordering::Relaxed).clamp(150, 1000) as u64,
+                    double_tap_window_ms
+                        .load(Ordering::Relaxed)
+                        .clamp(150, 1000) as u64,
                 );
                 let configured = shortcut.load(Ordering::Relaxed);
                 if configured != current_shortcut {

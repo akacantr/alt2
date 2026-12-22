@@ -123,7 +123,11 @@ fn read_clipboard_http_url() -> Option<String> {
 // WINDOW GEOMETRY & DYNAMIC STACKING
 // =============================================================================
 
-fn compute_hud_rect(hud_ui: &DownloadHudWindow, cfg: &AppConfig, logical_h: f32) -> (i32, i32, u32, u32) {
+fn compute_hud_rect(
+    hud_ui: &DownloadHudWindow,
+    cfg: &AppConfig,
+    logical_h: f32,
+) -> (i32, i32, u32, u32) {
     let scale = hud_ui.window().scale_factor().max(1.0);
     let (left, top, right, bottom) = winutil::work_area();
     let phys_w = (HUD_WIDTH * scale).round().max(1.0) as u32;
@@ -571,8 +575,11 @@ fn show_history_window(history_ui: &HistoryWindow, initial_filter: Option<i32>) 
     apply_history_appearance(history_ui, &cfg);
     refresh_history_ui(history_ui);
 
-    let (x, y, w, h) =
-        compute_centered_rect(history_ui.window().scale_factor(), HISTORY_WIDTH, HISTORY_HEIGHT);
+    let (x, y, w, h) = compute_centered_rect(
+        history_ui.window().scale_factor(),
+        HISTORY_WIDTH,
+        HISTORY_HEIGHT,
+    );
     let raw = backdrop::capture_raw_region(x, y, w, h);
     let capture = backdrop::blur_from_raw(raw.as_ref(), cfg.blur_intensity, w, h);
     with_state(|s| s.history_raw_backdrop = raw);
@@ -956,11 +963,7 @@ fn enqueue_selected_format(
             .thumbnail
             .as_ref()
             .and_then(|buf| save_thumbnail_cache(job_id, buf));
-        let clean_quality = choice
-            .label
-            .replace(" (default)", "")
-            .trim()
-            .to_string();
+        let clean_quality = choice.label.replace(" (default)", "").trim().to_string();
 
         s.queue.enqueue(
             job_id,

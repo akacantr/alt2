@@ -71,7 +71,7 @@ pub fn compute_perceived_luminance(rgba: &[u8]) -> f32 {
     }
     let mut sum = 0.0_f64;
     let mut count = 0usize;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let r = px[0] as f64 / 255.0;
         let g = px[1] as f64 / 255.0;
         let b = px[2] as f64 / 255.0;
@@ -191,7 +191,7 @@ fn fallback_backdrop(width: u32, height: u32) -> Image {
     let w = (width / 4).max(2);
     let h = (height / 4).max(2);
     let mut data = vec![0u8; (w * h * 4) as usize];
-    for chunk in data.chunks_exact_mut(4) {
+    for chunk in data.as_chunks_mut::<4>().0 {
         chunk[0] = 24;
         chunk[1] = 27;
         chunk[2] = 36;
@@ -264,7 +264,7 @@ fn capture_screen_rgba(x: i32, y: i32, width: u32, height: u32) -> Option<Vec<u8
             );
             if lines > 0 {
                 // Convert BGRA -> RGBA with opaque alpha
-                for px in pixels.chunks_exact_mut(4) {
+                for px in pixels.as_chunks_mut::<4>().0 {
                     px.swap(0, 2);
                     px[3] = 255;
                 }
@@ -357,11 +357,7 @@ fn box_blur_h(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
             } else {
                 last
             };
-            let sub_idx = if x >= r {
-                (row + x - r) * 4
-            } else {
-                first
-            };
+            let sub_idx = if x >= r { (row + x - r) * 4 } else { first };
 
             sr = sr + src[add_idx] as u32 - src[sub_idx] as u32;
             sg = sg + src[add_idx + 1] as u32 - src[sub_idx + 1] as u32;
@@ -401,11 +397,7 @@ fn box_blur_v(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
             } else {
                 last
             };
-            let sub_idx = if y >= r {
-                ((y - r) * w + x) * 4
-            } else {
-                first
-            };
+            let sub_idx = if y >= r { ((y - r) * w + x) * 4 } else { first };
 
             sr = sr + src[add_idx] as u32 - src[sub_idx] as u32;
             sg = sg + src[add_idx + 1] as u32 - src[sub_idx + 1] as u32;

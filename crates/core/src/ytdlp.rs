@@ -261,11 +261,7 @@ impl MediaInfo {
         .into_iter()
         .flatten()
         .any(|u| {
-            let clean = u
-                .split(['?', '#'])
-                .next()
-                .unwrap_or(u)
-                .to_ascii_lowercase();
+            let clean = u.split(['?', '#']).next().unwrap_or(u).to_ascii_lowercase();
             clean.ends_with(".gif") || clean.ends_with(".gifv")
         });
         if url_ends_with_gif {
@@ -273,11 +269,7 @@ impl MediaInfo {
         }
 
         // 3. Dedicated GIF platforms (Tenor / Giphy)
-        let extractor_lower = self
-            .extractor
-            .as_deref()
-            .unwrap_or("")
-            .to_ascii_lowercase();
+        let extractor_lower = self.extractor.as_deref().unwrap_or("").to_ascii_lowercase();
         if extractor_lower.contains("tenor") || extractor_lower.contains("giphy") {
             return true;
         }
@@ -611,11 +603,7 @@ fn extract_stdout_path_candidate(line: &str) -> Option<PathBuf> {
     None
 }
 
-fn resolve_candidate_on_disk(
-    candidate: &Path,
-    work_dir: &Path,
-    out_dir: &Path,
-) -> Option<PathBuf> {
+fn resolve_candidate_on_disk(candidate: &Path, work_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
     if candidate.is_absolute() {
         return candidate.is_file().then(|| candidate.to_path_buf());
     }
@@ -674,11 +662,8 @@ impl TempPathGuard {
     fn new_in_temp_dir() -> Self {
         static NEXT_TEMP_FILE_ID: AtomicU64 = AtomicU64::new(1);
         let seq = NEXT_TEMP_FILE_ID.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "alt2_out_{}_{}.txt",
-            std::process::id(),
-            seq
-        ));
+        let path =
+            std::env::temp_dir().join(format!("alt2_out_{}_{}.txt", std::process::id(), seq));
         Self { path }
     }
 
@@ -1513,11 +1498,7 @@ fn parse_probe_output(
 
 /// Builds high-quality 2-pass palettegen/paletteuse `ffmpeg` arguments for
 /// converting an MP4/WebM animation into a real looping `.gif`.
-pub fn build_gif_ffmpeg_args(
-    input: &Path,
-    output: &Path,
-    source_fps: Option<f64>,
-) -> Vec<String> {
+pub fn build_gif_ffmpeg_args(input: &Path, output: &Path, source_fps: Option<f64>) -> Vec<String> {
     let target_fps = source_fps
         .filter(|f| f.is_finite() && *f > 0.0)
         .unwrap_or(15.0)
@@ -2437,10 +2418,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "alt2-ytdlp-{label}-{}-{nanos}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("alt2-ytdlp-{label}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -2555,7 +2534,10 @@ mod tests {
             .iter()
             .position(|a| a == "--print-to-file")
             .expect("--print-to-file flag present");
-        assert_eq!(args.get(ptf_idx + 1).map(String::as_str), Some("after_move:%(filepath,filename)s"));
+        assert_eq!(
+            args.get(ptf_idx + 1).map(String::as_str),
+            Some("after_move:%(filepath,filename)s")
+        );
         assert_eq!(
             args.get(ptf_idx + 2).map(String::as_str),
             Some(temp_file.to_string_lossy().as_ref())

@@ -106,7 +106,8 @@ mod tests {
         );
         assert!(auth.detail.contains("Sign in to confirm"));
 
-        let private = parse_error("ERROR: [youtube] xyz: Private video. Sign in if you have access");
+        let private =
+            parse_error("ERROR: [youtube] xyz: Private video. Sign in if you have access");
         assert_eq!(private.summary, "Video unavailable or private");
 
         let ffmpeg = parse_error("ERROR: Postprocessing: ffprobe and ffmpeg not found.");

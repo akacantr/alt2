@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_WNDPROC,
-    GWL_EXSTYLE, MNC_CLOSE, SC_KEYMENU, WM_MENUCHAR, WM_SYSCHAR, WM_SYSCOMMAND, WS_EX_NOACTIVATE,
+    CallWindowProcW, FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE,
+    MNC_CLOSE, SC_KEYMENU, WM_MENUCHAR, WM_SYSCHAR, WM_SYSCOMMAND, WS_EX_NOACTIVATE,
 };
 
 type WndProcFn = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;

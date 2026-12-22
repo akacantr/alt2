@@ -785,8 +785,8 @@ fn shorten_path_for_display(path: &Path) -> String {
 
 /// Runs `yt-dlp -U` asynchronously and returns a concise user-facing update status.
 pub async fn update_ytdlp() -> Result<String, String> {
-    let path = find_tool_binary("yt-dlp")
-        .ok_or_else(|| "yt-dlp not found on this system".to_string())?;
+    let path =
+        find_tool_binary("yt-dlp").ok_or_else(|| "yt-dlp not found on this system".to_string())?;
 
     let mut cmd = tokio::process::Command::new(&path);
     cmd.arg("-U")

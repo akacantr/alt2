@@ -4,11 +4,11 @@ use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use windows_sys::Win32::Foundation::SYSTEMTIME;
 use windows_sys::Win32::Storage::FileSystem::{
     MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-use windows_sys::Win32::Foundation::SYSTEMTIME;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -210,18 +210,12 @@ pub fn save_history_to(path: &Path, records: &[HistoryRecord]) {
 }
 
 /// Persists a decoded thumbnail pixel buffer to `%APPDATA%\alt2\thumbnails\<job_id>.jpg`.
-pub fn save_thumbnail_cache(
-    job_id: u64,
-    buffer: &SharedPixelBuffer<Rgba8Pixel>,
-) -> Option<String> {
+pub fn save_thumbnail_cache(job_id: u64, buffer: &SharedPixelBuffer<Rgba8Pixel>) -> Option<String> {
     let dir = thumbnails_dir_path();
     fs::create_dir_all(&dir).ok()?;
     let path = dir.join(format!("{job_id}.jpg"));
-    let rgba = image::RgbaImage::from_raw(
-        buffer.width(),
-        buffer.height(),
-        buffer.as_bytes().to_vec(),
-    )?;
+    let rgba =
+        image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec())?;
     let rgb = image::DynamicImage::ImageRgba8(rgba).to_rgb8();
     rgb.save(&path).ok()?;
     Some(path.to_string_lossy().into_owned())
@@ -230,11 +224,8 @@ pub fn save_thumbnail_cache(
 /// Loads a cached thumbnail `.jpg` from disk into a `slint::Image`.
 pub fn load_thumbnail_image(path: &str) -> Option<Image> {
     let img = image::open(path).ok()?.to_rgba8();
-    let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-        img.as_raw(),
-        img.width(),
-        img.height(),
-    );
+    let buf =
+        SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(img.as_raw(), img.width(), img.height());
     Some(Image::from_rgba8(buf))
 }
 
